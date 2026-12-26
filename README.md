@@ -23,11 +23,14 @@ Pick whichever is easiest:
 
 1. **Create a GitHub repo** and push this folder to it. Make it public: GitHub Pages is free for public repos, and private repos need a paid plan.
 2. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
-3. **Settings → Secrets and variables → Actions → New repository secret:**
-   - `ANTHROPIC_API_KEY`: create one at https://platform.claude.com (API keys). Billing is pay-as-you-go. With the default model (Claude Opus 5.6) a build costs roughly $0.30–$1.50. Opus 5.6 needs your organization to use the standard 30-day data retention.
+3. **Settings → Secrets and variables → Actions → New repository secret.** Add one of these (only one is needed):
+   - `GEMINI_API_KEY`: free key from https://aistudio.google.com/apikey. It uses `gemini-3.8-flash`, which is on the free tier.
+   - `ANTHROPIC_API_KEY`: key from https://platform.claude.com. It uses Claude Opus 5.6 at roughly $0.30–$1.50 per build. Opus 5.6 needs the standard 30-day data retention.
+
+   If both are set, Gemini is used. Set the variable `PROVIDER` to `claude` to switch.
 4. **Optional variables** (same page, *Variables* tab):
    - `SITE_URL`: set this only if you use a custom domain. By default it's `https://<user>.github.io/<repo>`.
-   - `CLAUDE_MODEL`: set this to use another model, e.g. `claude-sonnet-5-6` (cheaper).
+   - `GEMINI_MODEL` / `CLAUDE_MODEL`: use another model, e.g. `gemini-4-carbon` (paid, strongest Gemini) or `claude-sonnet-5-6`.
 5. **Test it:** **Actions → Daily build → Run workflow**. In about 5 minutes you get an issue with the draft.
 
 ### Let the bot post (optional)
@@ -56,7 +59,7 @@ After that, adding the `approved` label to a `draft` issue posts it. The text co
 npm install
 npx playwright install chromium
 npm run dry-run              # whole pipeline with a fake page, writes only to out/
-ANTHROPIC_API_KEY=... node scripts/generate.mjs && node scripts/screenshot.mjs   # a real build into docs/
+GEMINI_API_KEY=... node scripts/generate.mjs && node scripts/screenshot.mjs   # a real build into docs/
 ```
 
 ## Safety notes

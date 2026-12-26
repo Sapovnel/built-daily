@@ -33,8 +33,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
 
-      - name: Build today's thing with Claude
+      - name: Build today's thing with AI
         env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          PROVIDER: ${{ vars.PROVIDER }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           IDEA: ${{ inputs.idea }}
           SITE_URL: ${{ vars.SITE_URL }}

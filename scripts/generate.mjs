@@ -7,7 +7,10 @@ import Anthropic from "@anthropic-ai/sdk";
 import { ROOT, DOCS, OUT, siteUrl, today, readManifest, writeManifest, renderGallery } from "./lib.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
-const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-6";
+// Uses whichever key is set. Gemini wins if both are present (free tier); force with PROVIDER=claude|gemini.
+const PROVIDER = (process.env.PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "claude")).toLowerCase();
+const CLAUDE_MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-6";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const IDEAS_FILE = path.join(ROOT, "ideas.md");
 
 // ---------- pick the idea ----------
@@ -34,10 +37,10 @@ const manifest = readManifest();
 const day = manifest.length + 1;
 const recentTitles = manifest.slice(-40).map((b) => b.title);
 
-// ---------- ask Claude ----------
-async function askClaude() {
+// ---------- ask the model ----------
+function buildPrompt() {
   const system = fs.readFileSync(path.join(ROOT, "prompts", "system.md"), "utf8").replaceAll("{DAY}", String(day));
-  const userMsg = [
+  const user = [
     idea
       ? `Today's idea, from the human who runs this account:\n<idea>\n${idea}\n</idea>\nBuild it, making it as attention-grabbing as you can while staying true to the idea.`
       : "No idea was given today. Invent one that has a strong chance of getting attention on X, then build it.",
@@ -47,10 +50,41 @@ async function askClaude() {
   ]
     .filter(Boolean)
     .join("\n\n");
+  return { system, user };
+}
 
+async function askGemini() {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error("GEMINI_API_KEY is not set.");
+  const { system, user } = buildPrompt();
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: user }] }],
+        generationConfig: { maxOutputTokens: 65536 },
+      }),
+      signal: AbortSignal.timeout(15 * 60 * 1000),
+    },
+  );
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Gemini API ${res.status}: ${data.error?.message ?? res.statusText}`);
+  const cand = data.candidates?.[0];
+  if (!cand) throw new Error(`Gemini returned no answer (${data.promptFeedback?.blockReason ?? "unknown reason"}).`);
+  if (cand.finishReason === "MAX_TOKENS") throw new Error("Output was cut off (MAX_TOKENS). Try a smaller idea.");
+  const text = (cand.content?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join("");
+  console.log(`Gemini ${GEMINI_MODEL} usage: in=${data.usageMetadata?.promptTokenCount} out=${data.usageMetadata?.candidatesTokenCount}`);
+  return text;
+}
+
+async function askClaude() {
+  const { system, user: userMsg } = buildPrompt();
   const client = new Anthropic();
   const stream = client.beta.messages.stream({
-    model: MODEL,
+    model: CLAUDE_MODEL,
     max_tokens: 64000,
     output_config: { effort: "high" },
     betas: ["server-side-fallback-2026-07-01"],
@@ -112,7 +146,7 @@ function injectHead(html, { title, tagline }, pageUrl) {
   return html.replace(/<\/head>/i, `${tags}</head>`);
 }
 
-const reply = DRY_RUN ? fakeReply() : await askClaude();
+const reply = DRY_RUN ? fakeReply() : PROVIDER === "gemini" ? await askGemini() : await askClaude();
 const { meta, html } = parse(reply);
 
 let folder = `${today()}-${meta.slug}`;
