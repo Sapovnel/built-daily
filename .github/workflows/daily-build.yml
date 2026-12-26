@@ -1,0 +1,76 @@
+name: Daily build
+
+on:
+  schedule:
+    - cron: "0 7 * * *" # every day at 07:00 UTC; change to taste
+  workflow_dispatch:
+    inputs:
+      idea:
+        description: "Build this idea right now (leave empty to use ideas.md, or let Claude invent one)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: daily-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Build today's thing with Claude
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          IDEA: ${{ inputs.idea }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+        run: node scripts/generate.mjs
+
+      - name: Screenshot for the post image
+        run: node scripts/screenshot.mjs
+
+      - name: Commit the build
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs ideas.md
+          git commit -m "Day $(jq -r .day out/last.json): $(jq -r .title out/last.json)"
+          git push
+          echo "COMMIT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Write the approval card
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: node scripts/draft-issue.mjs
+
+      - name: Open the approval issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create draft --color BFD4F2 --description "Waiting for approval" --force
+          gh label create approved --color 0E8A16 --description "Post this to X" --force
+          gh label create posted --color 5319E7 --description "Posted to X" --force
+          gh issue create --title "$(cat out/issue-title.txt)" --body-file out/issue.md --label draft
+
+  deploy:
+    needs: build
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

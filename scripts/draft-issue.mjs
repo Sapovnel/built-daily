@@ -1,0 +1,46 @@
+// Writes out/issue.md: the approval card for today's build (opened as a GitHub issue by the workflow).
+import fs from "node:fs";
+import path from "node:path";
+import { OUT, readLast } from "./lib.mjs";
+
+const last = readLast();
+const repo = process.env.GITHUB_REPOSITORY || "OWNER/REPO";
+const sha = process.env.COMMIT_SHA || "main";
+let errors = [];
+try {
+  errors = JSON.parse(fs.readFileSync(path.join(OUT, "page-errors.json"), "utf8"));
+} catch {}
+
+const intent = `https://x.com/intent/post?text=${encodeURIComponent(last.post)}&url=${encodeURIComponent(last.url)}`;
+const image = `https://github.com/${repo}/blob/${sha}/${last.dir}/og.png?raw=true`;
+
+const body = `## Day ${last.day}: ${last.title}
+
+${last.idea ? `**Idea:** ${last.idea}` : "**Idea:** invented by Claude"}
+
+**Live page:** ${last.url}
+_(GitHub Pages can take a minute or two to publish it.)_
+
+![screenshot](${image})
+
+### Post text
+Edit this block if you want to change the wording before approving:
+
+\`\`\`text
+${last.post}
+\`\`\`
+
+The link is added automatically, and X shows the screenshot as a preview card.
+${errors.length ? `\n> [!WARNING]\n> The page threw ${errors.length} JavaScript error(s) while loading. Open it and check before posting:\n> ${errors.map((e) => `\`${e.slice(0, 200)}\``).join("\n> ")}\n` : ""}
+### Approve
+- **Post it yourself (free):** [open X with this post ready](${intent})
+- **Let the bot post it:** add the \`approved\` label to this issue. This needs the X API secrets described in the README.
+- **Skip it:** close this issue.
+
+<!-- build-dir: ${last.dir} -->
+`;
+
+fs.mkdirSync(OUT, { recursive: true });
+fs.writeFileSync(path.join(OUT, "issue.md"), body);
+fs.writeFileSync(path.join(OUT, "issue-title.txt"), `Day ${last.day}: ${last.title}`);
+console.log(`Wrote out/issue.md`);
