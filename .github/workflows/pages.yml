@@ -6,6 +6,8 @@ on:
     paths: ["docs/**"]
   workflow_dispatch:
   workflow_call:
+  schedule:
+    - cron: "45 */6 * * *" # safety net: republish if a deploy failed on GitHub's side
 
 permissions:
   contents: read
