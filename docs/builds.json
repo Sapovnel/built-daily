@@ -1,1 +1,11 @@
-[]
+[
+  {
+    "day": 1,
+    "date": "2026-12-27",
+    "folder": "2026-12-27-mortgage-interest-calculator",
+    "kind": "tool",
+    "title": "Mortgage Interest vs Equity Calculator",
+    "tagline": "See how much of your mortgage payment goes to interest and how an extra $100/mo shaves years off your debt.",
+    "idea": null
+  }
+]
