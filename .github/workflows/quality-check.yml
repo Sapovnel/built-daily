@@ -1,0 +1,86 @@
+name: Quality check
+
+# Re-checks builds that are already published: real browser use + an independent math check.
+# With "fix", the AI repairs any page that fails, and the fixed page is republished.
+on:
+  workflow_dispatch:
+    inputs:
+      folder:
+        description: "One build folder, e.g. 2026-12-27-real-hourly-wage-calculator (empty = all builds)"
+        required: false
+        type: string
+      fix:
+        description: "Let the AI fix pages that fail"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-build
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Check
+        id: qa
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          PROVIDER: ${{ vars.PROVIDER }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          FOLDER: ${{ inputs.folder }}
+          FIX: ${{ inputs.fix }}
+        run: |
+          if [ -n "$FOLDER" ]; then
+            case "$FOLDER" in *[!a-z0-9-]*) echo "Invalid folder name"; exit 1;; esac
+            target="docs/$FOLDER"
+          else
+            target="--all"
+          fi
+          node scripts/qa.mjs $target $([ "$FIX" = "true" ] && echo --fix)
+
+      - name: Retake screenshots of repaired pages
+        run: |
+          changed=$(jq -r '.[]' out/qa-changed.json 2>/dev/null || true)
+          if [ -n "$changed" ]; then node scripts/screenshot.mjs $changed; fi
+
+      - name: Save results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          git diff --cached --quiet || { git commit -m "Quality check: ${{ inputs.folder || 'all builds' }}"; git push; }
+
+      - name: Fail if a page still doesn't pass
+        if: steps.qa.outcome == 'failure'
+        run: |
+          echo "::error::At least one page failed the quality check. See the 'Check' step for details."
+          exit 1
+
+  deploy:
+    needs: check
+    if: always() && needs.check.result != 'cancelled'
+    uses: ./.github/workflows/pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write

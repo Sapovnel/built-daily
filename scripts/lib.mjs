@@ -81,3 +81,31 @@ ${cards}
 </body></html>`;
   fs.writeFileSync(path.join(DOCS, "index.html"), html);
 }
+
+// ---------- page head: security policy + link-preview tags ----------
+const attr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+// Removes the tags injectHead adds (also from pages built before the markers existed).
+export function stripHead(html) {
+  return html
+    .replace(/\n?<!-- built-daily:head -->[\s\S]*?<!-- \/built-daily:head -->\n?/, "")
+    .replace(/\n?<meta (?:http-equiv="Content-Security-Policy"|property="og:[a-z]+"|name="twitter:[a-z]+")[^>]*>/gi, "");
+}
+
+export function injectHead(html, { title, tagline }, pageUrl) {
+  const tags = `
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="${attr(title)}">
+<meta property="og:description" content="${attr(tagline)}">
+<meta property="og:url" content="${pageUrl}">
+<meta property="og:image" content="${pageUrl}og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${attr(title)}">
+<meta name="twitter:description" content="${attr(tagline)}">
+<meta name="twitter:image" content="${pageUrl}og.png">
+<!-- /built-daily:head -->
+`;
+  return stripHead(html).replace(/<\/head>/i, `${tags}</head>`);
+}

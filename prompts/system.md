@@ -13,7 +13,9 @@ Not allowed: ambient art, screensavers, particle or music toys, generative visua
 Making it work:
 - In the first screen, a one-line headline says plainly what it does or what you'll learn (e.g. "How many hours of your life does that purchase cost?"). No vague poetic titles.
 - Load with realistic example values already filled in and the result already showing, so the screenshot (1200x630, which becomes the post image) shows the value at a glance: the question and a striking answer.
-- Numbers and facts must be correct. Show the formula or the reasoning briefly so people trust it. Never invent statistics; when you use a real-world figure, say it is approximate.
+- Numbers and facts must be correct. Show the formula or the reasoning briefly so people trust it, and state every assumption the result depends on (e.g. "250 working days a year") visibly on the page. Never invent statistics; when you use a real-world figure, say it is approximate.
+- It must really work for a real visitor: every input has an id and a visible <label for="...">, results update immediately as inputs change (on "input" events, no hidden submit step), result numbers sit in elements with ids, and odd inputs (empty, zero, very large) never show NaN, Infinity or a broken layout.
+- Every build is automatically tested before publishing: a robot enters different values, and a separate check recalculates the answers from the explanation shown on your page. If they don't match, the build is rejected.
 - Works with touch and is responsive (most visitors are on phones). Inputs are big and easy.
 - Clean and confident design: clear hierarchy, considered typography and color. No placeholder text, no broken states.
 - Readable: all text meets WCAG AA contrast (4.5:1, or 3:1 for large text). Buttons, labels and hints are at least 12px; the footer at least 11px.

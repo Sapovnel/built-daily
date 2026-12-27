@@ -3,14 +3,10 @@
 // Env: ANTHROPIC_API_KEY (not needed for --dry-run), IDEA (optional override), SITE_URL (optional)
 import fs from "node:fs";
 import path from "node:path";
-import Anthropic from "@anthropic-ai/sdk";
-import { ROOT, DOCS, OUT, siteUrl, today, readManifest, writeManifest, renderGallery } from "./lib.mjs";
+import { ask } from "./llm.mjs";
+import { ROOT, DOCS, OUT, siteUrl, today, readManifest, writeManifest, renderGallery, injectHead } from "./lib.mjs";
 
 const DRY_RUN = process.argv.includes("--dry-run");
-// Uses whichever key is set. Gemini wins if both are present (free tier); force with PROVIDER=claude|gemini.
-const PROVIDER = (process.env.PROVIDER || (process.env.GEMINI_API_KEY ? "gemini" : "claude")).toLowerCase();
-const CLAUDE_MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-6";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const IDEAS_FILE = path.join(ROOT, "ideas.md");
 
 // ---------- pick the idea ----------
@@ -75,64 +71,6 @@ function buildPrompt() {
   return { system, user };
 }
 
-async function askGemini() {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("GEMINI_API_KEY is not set.");
-  const { system, user } = buildPrompt();
-  // Free-tier models are often briefly overloaded (503) or rate-limited (429): wait and retry.
-  const waits = [30, 60, 120, 240, 300]; // seconds, ~12.5 min total
-  let res, data;
-  for (let attempt = 0; ; attempt++) {
-    res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({
-          system_instruction: { parts: [{ text: system }] },
-          contents: [{ role: "user", parts: [{ text: user }] }],
-          generationConfig: { maxOutputTokens: 65536 },
-        }),
-        signal: AbortSignal.timeout(15 * 60 * 1000),
-      },
-    );
-    data = await res.json().catch(() => ({}));
-    const retryable = [429, 500, 502, 503, 504].includes(res.status);
-    if (res.ok || !retryable || attempt >= waits.length) break;
-    console.warn(`Gemini ${res.status} (${data.error?.message ?? res.statusText}); retrying in ${waits[attempt]}s…`);
-    await new Promise((r) => setTimeout(r, waits[attempt] * 1000));
-  }
-  if (!res.ok) throw new Error(`Gemini API ${res.status}: ${data.error?.message ?? res.statusText}`);
-  const cand = data.candidates?.[0];
-  if (!cand) throw new Error(`Gemini returned no answer (${data.promptFeedback?.blockReason ?? "unknown reason"}).`);
-  if (cand.finishReason === "MAX_TOKENS") throw new Error("Output was cut off (MAX_TOKENS). Try a smaller idea.");
-  const text = (cand.content?.parts ?? []).filter((p) => p.text && !p.thought).map((p) => p.text).join("");
-  console.log(`Gemini ${GEMINI_MODEL} usage: in=${data.usageMetadata?.promptTokenCount} out=${data.usageMetadata?.candidatesTokenCount}`);
-  return text;
-}
-
-async function askClaude() {
-  const { system, user: userMsg } = buildPrompt();
-  const client = new Anthropic();
-  const stream = client.beta.messages.stream({
-    model: CLAUDE_MODEL,
-    max_tokens: 64000,
-    output_config: { effort: "high" },
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system,
-    messages: [{ role: "user", content: userMsg }],
-  });
-  const msg = await stream.finalMessage();
-  if (msg.stop_reason === "refusal") {
-    throw new Error(`Claude declined this idea (${msg.stop_details?.category ?? "no category"}). Try a different idea.`);
-  }
-  if (msg.stop_reason === "max_tokens") throw new Error("Output was cut off (max_tokens). Try a smaller idea.");
-  const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-  console.log(`Claude usage: in=${msg.usage.input_tokens} out=${msg.usage.output_tokens}`);
-  return text;
-}
-
 function fakeReply() {
   return `<meta>
 {"kind": "tool", "use": "Test entry to check the pipeline.", "title": "Dry Run Orbit", "slug": "dry-run-orbit", "tagline": "A test page to check the pipeline end to end.", "post": "Testing the daily build pipeline. Tap the circles."}
@@ -159,25 +97,7 @@ function parse(reply) {
   return { meta: m, html: html[1] };
 }
 
-const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-
-function injectHead(html, { title, tagline }, pageUrl) {
-  const tags = `
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
-<meta property="og:type" content="website">
-<meta property="og:title" content="${esc(title)}">
-<meta property="og:description" content="${esc(tagline)}">
-<meta property="og:url" content="${pageUrl}">
-<meta property="og:image" content="${pageUrl}og.png">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="${esc(title)}">
-<meta name="twitter:description" content="${esc(tagline)}">
-<meta name="twitter:image" content="${pageUrl}og.png">
-`;
-  return html.replace(/<\/head>/i, `${tags}</head>`);
-}
-
-const reply = DRY_RUN ? fakeReply() : PROVIDER === "gemini" ? await askGemini() : await askClaude();
+const reply = DRY_RUN ? fakeReply() : await ask({ ...buildPrompt(), label: "build" });
 const { meta, html } = parse(reply);
 
 let folder = `${today()}-${meta.slug}`;

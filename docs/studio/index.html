@@ -75,7 +75,7 @@
   .status-icon svg { width: 24px; height: 24px; }
   .status h2 { margin: 0; font-size: 18px; }
   .status p { margin: 2px 0 0; color: var(--ink-2); }
-  .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 0 20px 20px; }
+  .steps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; padding: 0 20px 20px; }
   .step { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fbfbf9; }
   .step b { display: block; font-size: 13px; }
   .step span { font-size: 12px; color: var(--ink-3); }
@@ -427,7 +427,8 @@
   const PHASES = [
     { name: "Getting ready", match: (s) => /set up|checkout|setup-node|npm ci|playwright/i.test(s) },
     { name: "AI builds the app", match: (s) => /build today/i.test(s) },
-    { name: "Screenshot + checks", match: (s) => /screenshot/i.test(s) },
+    { name: "Quality check", match: (s) => /quality/i.test(s) },
+    { name: "Screenshot", match: (s) => /screenshot/i.test(s) },
     { name: "Draft the post", match: (s) => /commit|approval/i.test(s) },
     { name: "Publish website", match: (s, job) => /deploy/i.test(job) },
   ];
@@ -471,7 +472,7 @@
       action = el("button", { class: "btn primary", type: "button", onclick: openNew }, "Build one now");
     }
     const states = phaseStates(live);
-    if (live && live.run.status === "completed" && states[4] === "failed" && republished(live.run)) states[4] = "done";
+    if (live && live.run.status === "completed" && states[5] === "failed" && republished(live.run)) states[5] = "done";
     const showSteps = run || startedAt || (live && live.run.status === "completed" && Date.now() - new Date(live.run.updated_at) < 6 * 3600e3);
     const stepLabel = { pending: "Waiting", running: "Working…", done: "Done", failed: "Failed" };
     const posted = S.builds.filter((b) => status(draftOf(b)).key === "posted").length;
@@ -556,10 +557,12 @@
         el("div", { class: "card card-body" },
           el("div", { class: "meta-row" }, el("span", { class: `chip ${st.key}` }, st.label),
             el("span", { class: "chip" }, b.kind === "learn" ? "Learn something" : b.kind === "tool" ? "Useful tool" : "Build"),
+            qaChip(b),
             el("span", { class: "muted" }, `Day ${b.day} · ${b.date}`)),
           el("h2", { class: "meta-title" }, b.title),
           el("p", { style: "margin:0;color:var(--ink-2)" }, b.use || b.tagline),
           el("p", { class: "hint" }, b.idea ? `Idea: ${b.idea}` : "Idea: picked by the AI")),
+        qaCard(b),
         el("div", { class: "card" },
           el("div", { class: "card-head" }, el("h3", {}, "The app"), el("div", { class: "spacer" }), seg,
             el("a", { class: "btn ghost", href: url, target: "_blank", rel: "noopener" }, "Open ↗")),
@@ -588,6 +591,29 @@
                 el("div", { class: "lc-body" }, el("div", { class: "lc-domain" }, new URL(url).hostname), el("div", { class: "lc-title" }, b.title))))))));
     update();
     return node;
+  }
+
+  const qaChip = (b) => !b.qa ? el("span", { class: "chip" }, "Not tested yet")
+    : el("span", { class: `chip ${b.qa.passed ? "success" : "failure"}` }, b.qa.passed ? "✓ Tested" : "✗ Failed check");
+
+  // Loads docs/<folder>/qa.json and shows what was tested and what the independent check expected.
+  function qaCard(b) {
+    const body = el("div", { class: "card-body" }, el("p", { class: "muted", style: "margin:0" }, b.qa ? "Loading…" : "This build was made before quality checks existed. Run “Quality check” from Activity → Open on GitHub, or wait for the next re-check."));
+    const card = el("div", { class: "card" }, el("div", { class: "card-head" }, el("h3", {}, "Quality check"), el("div", { class: "spacer" }), qaChip(b)), body);
+    if (b.qa) fetch(`${pageUrl(b)}qa.json`, { cache: "no-store" }).then((r) => r.ok ? r.json() : null).then((q) => {
+      if (!q) { body.replaceChildren(el("p", { class: "muted", style: "margin:0" }, b.qa.summary)); return; }
+      body.replaceChildren(
+        el("p", { style: "margin:0 0 10px" }, q.summary, q.repairs ? " The AI fixed problems the first check found." : ""),
+        ...q.tests.map((t) => el("div", { style: "border-top:1px solid var(--line);padding:10px 0" },
+          el("div", { style: "font-weight:600" }, t.name), el("div", { class: "muted", style: "font-size:13px" }, t.inputs),
+          ...t.values.map((v) => el("div", { style: "font-size:13px;margin-top:4px" },
+            `${v.label}: page shows `, el("b", {}, v.page ?? "nothing"),
+            v.expected != null ? ` · independent check: ${v.expected} ${v.ok === false ? "✗" : v.ok ? "✓" : ""}` : "")))),
+        ...(q.failures || []).map((f) => el("p", { class: "warn", style: "margin:8px 0 0" }, `✗ ${f.name}: ${f.detail}`)),
+        ...(q.warnings || []).map((w) => el("p", { class: "hint" }, w)),
+        el("p", { class: "hint" }, `Checked ${ago(q.checkedAt)}.`));
+    }).catch(() => {});
+    return card;
   }
 
   function fitFrame() {
@@ -661,7 +687,8 @@
     const steps = [
       ["You or the AI", "Pick an idea", "Each morning it takes the oldest idea from your queue. If the queue is empty, the AI invents a useful tool or a lesson."],
       ["Gemini AI", "Build the app", "The AI writes a complete, working web page: a tool people can use, or an interactive lesson."],
-      ["Robot browser", "Screenshot + checks", "A browser opens the page and saves the picture X shows under your post. It also checks the post's numbers against the page."],
+      ["Robot browser + 2nd AI", "Test it like a real user", "A robot browser opens the app on a phone and a laptop, types real values in like a visitor would, and reads the results. A second AI works out the right answers on its own, without seeing the app's code. If anything is wrong or broken, the AI repairs it (up to 2 tries). If it still fails, nothing is published."],
+      ["Robot browser", "Screenshot", "Saves the picture X shows under your post, and checks every number in the post against the page."],
       ["GitHub", "Publish it", "The page goes live on your website, so anyone with the link can use it."],
       ["GitHub", "Draft the post", "A draft appears here under Builds, marked “Waiting for you”."],
       ["You", "Review and post", "Try the app, edit the text if you want, press Post on X. Or skip it."],

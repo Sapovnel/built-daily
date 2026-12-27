@@ -10,6 +10,19 @@ let errors = [];
 try {
   errors = JSON.parse(fs.readFileSync(path.join(OUT, "page-errors.json"), "utf8"));
 } catch {}
+let qa = null;
+try {
+  qa = JSON.parse(fs.readFileSync(path.join(path.dirname(OUT), last.dir, "qa.json"), "utf8"));
+} catch {}
+const qaSection = qa
+  ? `### Quality check: ${qa.passed ? "✅ passed" : "❌ failed"}
+${qa.summary}${qa.repairs ? " (the AI fixed problems the first check found)" : ""}
+
+${qa.tests
+  .map((t) => `- **${t.name}**: ${t.inputs}\n${t.values.map((v) => `  - ${v.label}: page shows **${v.page ?? "nothing"}**${v.expected != null ? ` · independent check: ${v.expected} ${v.ok === false ? "❌" : v.ok ? "✅" : ""}` : ""}`).join("\n")}`)
+  .join("\n")}
+${qa.warnings.length ? `\n${qa.warnings.map((w) => `> ${w}`).join("\n")}\n` : ""}`
+  : "";
 let unmatched = [];
 try {
   unmatched = JSON.parse(fs.readFileSync(path.join(OUT, "post-check.json"), "utf8"));
@@ -29,6 +42,7 @@ _(GitHub Pages can take a minute or two to publish it.)_
 
 ![screenshot](${image})
 
+${qaSection}
 ### Post text
 Edit this block if you want to change the wording before approving:
 
