@@ -37,13 +37,20 @@ try {
     console.log(`\n=== Quality check: ${entry.title || folder}`);
 
     let report;
-    for (let round = 0; ; round++) {
-      report = await check(file, entry);
-      printReport(report);
-      if (report.passed || !FIX || round >= MAX_REPAIRS) break;
-      console.log(`\n→ Asking the AI to fix ${report.failures.length} problem(s) (repair ${round + 1}/${MAX_REPAIRS})…`);
-      await repair(file, entry, report);
-      if (!changed.includes(dir)) changed.push(dir);
+    try {
+      for (let round = 0; ; round++) {
+        report = await check(file, entry);
+        printReport(report);
+        if (report.passed || !FIX || round >= MAX_REPAIRS) break;
+        console.log(`\n→ Asking the AI to fix ${report.failures.length} problem(s) (repair ${round + 1}/${MAX_REPAIRS})…`);
+        await repair(file, entry, report);
+        if (!changed.includes(dir)) changed.push(dir);
+      }
+    } catch (err) {
+      // Couldn't finish (e.g. the AI is down). Count it as not passed, but keep the last real result on file.
+      console.error(`✗ Could not finish the check for ${folder}: ${err.message}`);
+      anyFailed = true;
+      continue;
     }
 
     report.repairs = changed.includes(dir);
