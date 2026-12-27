@@ -16,7 +16,9 @@ const image = `https://github.com/${repo}/blob/${sha}/${last.dir}/og.png?raw=tru
 
 const body = `## Day ${last.day}: ${last.title}
 
-${last.idea ? `**Idea:** ${last.idea}` : "**Idea:** invented by Claude"}
+**What it is:** ${last.kind === "learn" ? "📚 learn something" : "🛠️ useful tool"}: ${last.use}
+
+${last.idea ? `**Your idea:** ${last.idea}` : "**Idea:** invented by the AI"}
 
 **Live page:** ${last.url}
 _(GitHub Pages can take a minute or two to publish it.)_

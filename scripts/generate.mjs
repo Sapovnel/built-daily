@@ -42,8 +42,8 @@ function buildPrompt() {
   const system = fs.readFileSync(path.join(ROOT, "prompts", "system.md"), "utf8").replaceAll("{DAY}", String(day));
   const user = [
     idea
-      ? `Today's idea, from the human who runs this account:\n<idea>\n${idea}\n</idea>\nBuild it, making it as attention-grabbing as you can while staying true to the idea.`
-      : "No idea was given today. Invent one that has a strong chance of getting attention on X, then build it.",
+      ? `Today's idea, from the human who runs this account:\n<idea>\n${idea}\n</idea>\nBuild it as a genuinely useful tool or a lesson people learn from, made as shareable as you can while staying true to the idea.`
+      : "No idea was given today. Invent one that people will genuinely use or learn from, and want to share on X, then build it.",
     recentTitles.length
       ? `Already built on earlier days (do something clearly different):\n${recentTitles.map((t) => `- ${t}`).join("\n")}`
       : "",
@@ -113,7 +113,7 @@ async function askClaude() {
 
 function fakeReply() {
   return `<meta>
-{"title": "Dry Run Orbit", "slug": "dry-run-orbit", "tagline": "A test page to check the pipeline end to end.", "post": "Testing the daily build pipeline. Tap the circles."}
+{"kind": "tool", "use": "Test entry to check the pipeline.", "title": "Dry Run Orbit", "slug": "dry-run-orbit", "tagline": "A test page to check the pipeline end to end.", "post": "Testing the daily build pipeline. Tap the circles."}
 </meta>
 <html_file>
 <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dry Run Orbit</title>
@@ -129,7 +129,7 @@ function parse(reply) {
   const html = reply.match(/<html_file>\s*([\s\S]*?)\s*<\/html_file>/);
   if (!meta || !html) throw new Error("Reply did not contain <meta> and <html_file> sections.");
   const m = JSON.parse(meta[1]);
-  for (const k of ["title", "slug", "tagline", "post"]) {
+  for (const k of ["kind", "use", "title", "slug", "tagline", "post"]) {
     if (typeof m[k] !== "string" || !m[k].trim()) throw new Error(`meta.${k} is missing`);
   }
   m.slug = m.slug.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "build";
@@ -167,7 +167,7 @@ fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, "index.html"), injectHead(html, meta, pageUrl));
 fs.writeFileSync(path.join(dir, "post.txt"), meta.post.trim());
 
-manifest.push({ day, date: today(), folder, title: meta.title, tagline: meta.tagline, idea: idea || null });
+manifest.push({ day, date: today(), folder, kind: meta.kind, title: meta.title, tagline: meta.tagline, idea: idea || null });
 writeManifest(manifest);
 renderGallery(manifest);
 if (!DRY_RUN) queued?.markDone();
