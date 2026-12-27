@@ -8,104 +8,118 @@
 <title>Studio · Built daily</title>
 <style>
   :root {
-    --bg: #f4f4f1;
-    --panel: #ffffff;
-    --ink: #17181b;
-    --ink-2: #4a4d55;
-    --ink-3: #6b6f78;
-    --line: #e3e2dc;
-    --accent: #1d4ed8;
-    --accent-ink: #ffffff;
-    --ok: #15803d;
-    --ok-bg: #e7f5ec;
-    --warn: #a16207;
-    --warn-bg: #fdf4dc;
-    --muted-bg: #eeeeea;
-    --danger: #b91c1c;
-    --radius: 12px;
-    --shadow: 0 1px 2px rgba(20, 20, 20, .06), 0 4px 16px rgba(20, 20, 20, .05);
+    --bg: #f4f4f1; --panel: #fff; --ink: #17181b; --ink-2: #4a4d55; --ink-3: #676b74;
+    --line: #e3e2dc; --accent: #1d4ed8; --ok: #15803d; --ok-bg: #e7f5ec; --warn: #92580a; --warn-bg: #fdf4dc;
+    --muted-bg: #eeeeea; --danger: #b91c1c; --danger-bg: #fdecec; --radius: 12px;
+    --shadow: 0 1px 2px rgba(20,20,20,.06), 0 4px 16px rgba(20,20,20,.05);
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  html, body { margin: 0; height: 100%; }
-  body {
-    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    color: var(--ink);
-    background: var(--bg);
-  }
+  html, body { margin: 0; }
+  body { font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
   button, input, textarea { font: inherit; color: inherit; }
   a { color: var(--accent); }
+  h1, h2, h3 { letter-spacing: -.01em; }
 
-  /* ---------- top bar ---------- */
-  .top {
-    height: 56px; display: flex; align-items: center; gap: 12px;
-    padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line);
-    position: sticky; top: 0; z-index: 5;
-  }
-  .brand { font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+  /* ---------- shell ---------- */
+  .top { height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  .brand { font-weight: 700; font-size: 16px; }
   .brand span { color: var(--ink-3); font-weight: 500; }
   .spacer { flex: 1; }
-  .run-status { font-size: 13px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: .35; } }
-  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+  .shell { display: grid; grid-template-columns: 210px 1fr; min-height: calc(100vh - 56px); }
+  .nav { background: var(--panel); border-right: 1px solid var(--line); padding: 14px 10px; position: sticky; top: 56px; height: calc(100vh - 56px); }
+  .nav a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 9px; color: var(--ink-2); text-decoration: none; font-weight: 600; }
+  .nav a:hover { background: #f5f5f2; }
+  .nav a.on { background: #eef2fd; color: var(--accent); }
+  .nav svg { width: 18px; height: 18px; flex: none; }
+  .nav .badge { margin-left: auto; }
+  .page { padding: 24px; min-width: 0; }
+  .page-head { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+  .page-head h1 { margin: 0; font-size: 24px; }
+  .page-head p { margin: 4px 0 0; color: var(--ink-2); }
 
-  .btn {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line);
-    background: var(--panel); cursor: pointer; font-weight: 600; font-size: 13px; white-space: nowrap;
-    text-decoration: none; color: var(--ink);
-  }
+  /* ---------- atoms ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; font-weight: 600; font-size: 13px; white-space: nowrap; text-decoration: none; color: var(--ink); }
   .btn:hover { background: #f7f7f4; }
   .btn:disabled, .btn.disabled { opacity: .5; cursor: not-allowed; }
   .btn.disabled { pointer-events: none; }
   .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
   .btn.primary:hover { background: #2b2d33; }
-  .btn.blue { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.blue { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn.blue:hover { background: #1e40af; }
   .btn.ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
   .btn.ghost:hover { background: var(--muted-bg); }
   .btn.danger { color: var(--danger); }
-
-  /* ---------- layout ---------- */
-  .layout { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 56px); }
-  .list { border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; max-height: calc(100vh - 56px); position: sticky; top: 56px; }
-  .list h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin: 18px 18px 8px; }
-  .item {
-    display: block; width: 100%; text-align: left; border: 0; background: none; cursor: pointer;
-    padding: 12px 18px; border-left: 3px solid transparent;
-  }
-  .item:hover { background: #fafaf7; }
-  .item.active { background: #f1f4fd; border-left-color: var(--accent); }
-  .item .day { font-size: 12px; color: var(--ink-3); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-  .item .title { font-weight: 600; margin-top: 2px; }
-  .chip { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--muted-bg); color: var(--ink-2); }
-  .chip.draft { background: var(--warn-bg); color: var(--warn); }
-  .chip.posted { background: var(--ok-bg); color: var(--ok); }
+  .btn.sm { height: 30px; padding: 0 10px; font-size: 12px; }
+  .chip { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--muted-bg); color: var(--ink-2); white-space: nowrap; }
+  .chip.draft, .chip.running, .chip.queued { background: var(--warn-bg); color: var(--warn); }
+  .chip.posted, .chip.success { background: var(--ok-bg); color: var(--ok); }
   .chip.approved { background: #e5ecfd; color: #1e40af; }
-
-  .main { padding: 24px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); gap: 24px; align-content: start; }
+  .chip.failure { background: var(--danger-bg); color: var(--danger); }
+  .badge { background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; border-radius: 99px; padding: 0 7px; min-width: 20px; text-align: center; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
   .card-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
   .card-head h3 { margin: 0; font-size: 14px; }
   .card-body { padding: 16px; }
+  .hint { font-size: 13px; color: var(--ink-3); margin: 10px 0 0; }
+  .warn { background: var(--warn-bg); color: #6b3f07; border-radius: 9px; padding: 10px 12px; margin: 0 0 12px; font-size: 13px; }
+  .muted { color: var(--ink-3); }
+  .empty { padding: 48px 24px; text-align: center; color: var(--ink-2); }
+  .grid { display: grid; gap: 16px; }
 
-  .meta-title { font-size: 22px; font-weight: 700; letter-spacing: -.015em; margin: 0 0 6px; }
-  .meta-use { color: var(--ink-2); margin: 0; }
+  /* ---------- overview ---------- */
+  .status { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; padding: 20px; }
+  .status-icon { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; background: var(--ok-bg); color: var(--ok); }
+  .status-icon.running { background: var(--warn-bg); color: var(--warn); }
+  .status-icon.failure { background: var(--danger-bg); color: var(--danger); }
+  .status-icon svg { width: 24px; height: 24px; }
+  .status h2 { margin: 0; font-size: 18px; }
+  .status p { margin: 2px 0 0; color: var(--ink-2); }
+  .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 0 20px 20px; }
+  .step { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #fbfbf9; }
+  .step b { display: block; font-size: 13px; }
+  .step span { font-size: 12px; color: var(--ink-3); }
+  .step.done { border-color: #b7dfc5; background: var(--ok-bg); }
+  .step.done span { color: var(--ok); }
+  .step.running { border-color: #ecd08f; background: var(--warn-bg); }
+  .step.running span { color: var(--warn); font-weight: 600; }
+  .step.failed { border-color: #f1b8b8; background: var(--danger-bg); }
+  .step.failed span { color: var(--danger); font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .stat { padding: 16px; }
+  .stat .n { font-size: 30px; font-weight: 750; letter-spacing: -.02em; }
+  .stat .l { color: var(--ink-2); font-weight: 600; }
+  .two { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; align-items: start; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); text-decoration: none; color: inherit; }
+  .row:first-child { border-top: 0; }
+  a.row:hover { background: #fafaf7; }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .s { font-size: 12px; color: var(--ink-3); }
+  .thumb { width: 96px; aspect-ratio: 1200/630; border-radius: 6px; object-fit: cover; background: var(--muted-bg); border: 1px solid var(--line); flex: none; }
+  .latest img { width: 100%; display: block; aspect-ratio: 1200/630; object-fit: cover; border-bottom: 1px solid var(--line); border-radius: var(--radius) var(--radius) 0 0; }
+
+  /* ---------- builds ---------- */
+  .builds { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
+  .blist { overflow: hidden; }
+  .bitem { display: block; padding: 12px 14px; border-left: 3px solid transparent; border-top: 1px solid var(--line); text-decoration: none; color: inherit; }
+  .bitem:first-child { border-top: 0; }
+  .bitem:hover { background: #fafaf7; }
+  .bitem.on { background: #f1f4fd; border-left-color: var(--accent); }
+  .bitem .d { font-size: 12px; color: var(--ink-3); display: flex; justify-content: space-between; gap: 8px; }
+  .bitem .t { font-weight: 600; margin-top: 2px; }
+  .detail { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr); gap: 20px; align-items: start; }
+  .meta-title { font-size: 22px; font-weight: 700; margin: 0 0 6px; }
   .meta-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-
-  /* ---------- app preview ---------- */
   .seg { display: inline-flex; background: var(--muted-bg); border-radius: 9px; padding: 3px; }
   .seg button { border: 0; background: none; padding: 5px 12px; border-radius: 7px; cursor: pointer; font-weight: 600; font-size: 13px; color: var(--ink-2); }
   .seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-  .stage { background: #e9e9e4; border-radius: 0 0 var(--radius) var(--radius); display: flex; justify-content: center; align-items: flex-start; padding: 20px; overflow: hidden; }
+  .stage { background: #e9e9e4; border-radius: 0 0 var(--radius) var(--radius); display: flex; justify-content: center; padding: 20px; overflow: hidden; }
   .frame-wrap { position: relative; overflow: hidden; background: #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
   .frame-wrap.phone { border-radius: 28px; border: 8px solid #1b1c1f; }
   .frame-wrap iframe { border: 0; position: absolute; top: 0; left: 0; transform-origin: 0 0; background: #fff; }
-
-  /* ---------- post preview ---------- */
   .post { padding: 16px; display: grid; grid-template-columns: 44px 1fr; gap: 12px; }
-  .avatar { width: 44px; height: 44px; border-radius: 50%; background: #c9cdd6; display: grid; place-items: center; font-weight: 700; color: #2b2d33; overflow: hidden; }
+  .avatar { width: 44px; height: 44px; border-radius: 50%; background: #c9cdd6; overflow: hidden; }
   .avatar img { width: 100%; height: 100%; object-fit: cover; }
   .who { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
   .who b { font-size: 15px; }
@@ -114,26 +128,30 @@
   .post-text .link { color: var(--accent); }
   .linkcard { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: block; color: inherit; text-decoration: none; }
   .linkcard img { display: block; width: 100%; aspect-ratio: 1200/630; object-fit: cover; background: var(--muted-bg); }
-  .linkcard .lc-body { padding: 10px 12px; }
+  .lc-body { padding: 10px 12px; }
   .lc-domain { color: var(--ink-3); font-size: 13px; }
-  .lc-title { font-weight: 600; font-size: 14px; }
-
-  .editor textarea {
-    width: 100%; min-height: 120px; resize: vertical; padding: 12px; border: 1px solid var(--line);
-    border-radius: 10px; background: #fcfcfa; font-size: 15px; line-height: 1.45;
-  }
-  .editor textarea:focus { outline: 2px solid #bfd0f7; border-color: var(--accent); }
+  .lc-title { font-weight: 600; }
+  textarea.big { width: 100%; min-height: 120px; resize: vertical; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: #fcfcfa; font-size: 15px; line-height: 1.45; }
+  textarea.big:focus, .dlg input:focus, .dlg textarea:focus { outline: 2px solid #bfd0f7; border-color: var(--accent); }
   .counter { font-size: 13px; color: var(--ink-3); display: flex; justify-content: space-between; margin-top: 6px; }
   .counter .over { color: var(--danger); font-weight: 700; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  .hint { font-size: 13px; color: var(--ink-3); margin: 10px 0 0; }
-  .warn { background: var(--warn-bg); color: #713f12; border-radius: 9px; padding: 10px 12px; margin: 0 0 12px; font-size: 13px; }
 
-  .empty { padding: 60px 24px; text-align: center; color: var(--ink-2); grid-column: 1 / -1; }
+  /* ---------- how it works ---------- */
+  .flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; counter-reset: s; }
+  .flow .card { padding: 16px; position: relative; }
+  .flow .card::before { counter-increment: s; content: counter(s); position: absolute; top: 14px; right: 14px; width: 24px; height: 24px; border-radius: 50%; background: var(--muted-bg); color: var(--ink-2); font-weight: 700; font-size: 12px; display: grid; place-items: center; }
+  .flow .who-tag { font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .04em; }
+  .flow h3 { margin: 6px 0 4px; font-size: 15px; }
+  .flow p { margin: 0; color: var(--ink-2); font-size: 13px; }
+  .facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+  .facts .card { padding: 16px; }
+  .facts h3 { margin: 0 0 6px; font-size: 15px; }
+  .facts p { margin: 0; color: var(--ink-2); }
 
   /* ---------- dialogs & toast ---------- */
   dialog { border: 0; border-radius: 14px; padding: 0; width: min(520px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
-  dialog::backdrop { background: rgba(20, 20, 24, .45); }
+  dialog::backdrop { background: rgba(20,20,24,.45); }
   .dlg { padding: 20px; }
   .dlg h3 { margin: 0 0 6px; font-size: 18px; }
   .dlg p, .dlg li { color: var(--ink-2); }
@@ -142,24 +160,25 @@
   .dlg input, .dlg textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: #fcfcfa; }
   .dlg textarea { min-height: 90px; resize: vertical; }
   .dlg .actions { justify-content: flex-end; }
-  .toast {
-    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0;
-    background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 600;
-    transition: .2s; pointer-events: none; z-index: 50; max-width: calc(100vw - 32px);
-  }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0; background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 600; transition: .2s; pointer-events: none; z-index: 50; max-width: calc(100vw - 32px); }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
   .toast.err { background: var(--danger); }
 
-  @media (max-width: 1100px) { .main { grid-template-columns: 1fr; } }
+  @media (max-width: 1200px) { .detail { grid-template-columns: 1fr; } }
+  @media (max-width: 1000px) { .two { grid-template-columns: 1fr; } .builds { grid-template-columns: 1fr; } .steps { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 760px) {
-    .layout { grid-template-columns: 1fr; }
-    .list { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
-    .main { padding: 14px; }
-    .top { padding: 0 12px; }
-    .brand span { display: none; }
-    .top { gap: 8px; }
+    .shell { grid-template-columns: 1fr; }
+    .nav { position: fixed; bottom: 0; left: 0; right: 0; top: auto; height: auto; z-index: 6; display: flex; justify-content: space-around; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); }
+    .nav a { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 11px; flex: 1; text-align: center; position: relative; }
+    .nav .badge { position: absolute; top: 0; right: 12%; margin: 0; font-size: 11px; }
+    .page { padding: 14px 14px 90px; }
+    .top { padding: 0 12px; gap: 8px; }
     .top .btn { padding: 0 10px; }
-    #runText { display: none; }
+    .brand span { display: none; }
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .status { grid-template-columns: auto 1fr; }
+    .status > :last-child { grid-column: 1 / -1; }
+    .flow, .facts { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -167,20 +186,25 @@
 <header class="top">
   <div class="brand">Studio <span>· Built daily</span></div>
   <div class="spacer"></div>
-  <div class="run-status" id="runStatus" hidden><span class="dot"></span><span id="runText">Building…</span></div>
   <button class="btn" id="connectBtn">Connect GitHub</button>
   <button class="btn primary" id="newBtn">+ New build</button>
 </header>
 
-<div class="layout">
-  <nav class="list" id="list" aria-label="Builds"><h2>Builds</h2></nav>
-  <main class="main" id="main"><div class="empty">Loading…</div></main>
+<div class="shell">
+  <nav class="nav" aria-label="Sections">
+    <a href="#/overview" data-r="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg>Overview</a>
+    <a href="#/builds" data-r="builds"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg>Builds <span class="badge" id="waitBadge" hidden></span></a>
+    <a href="#/ideas" data-r="ideas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0012 3z"/></svg>Ideas</a>
+    <a href="#/activity" data-r="activity"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Activity</a>
+    <a href="#/how" data-r="how"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/></svg>How it works</a>
+  </nav>
+  <main class="page" id="page"><div class="empty">Loading…</div></main>
 </div>
 
 <dialog id="tokenDlg">
-  <form class="dlg" method="dialog" id="tokenForm">
+  <form class="dlg" method="dialog">
     <h3>Connect GitHub</h3>
-    <p>Viewing works without this. To save edits, skip drafts and start builds, paste a GitHub token that can only touch this repo:</p>
+    <p>Looking around works without this. To edit posts, add ideas and start builds, paste a GitHub token that can only touch this project:</p>
     <ol>
       <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → new fine-grained token</a>.</li>
       <li><b>Repository access:</b> Only select repositories → <b id="repoName">this repo</b>.</li>
@@ -191,24 +215,24 @@
     <input id="tokenInput" type="password" autocomplete="off" placeholder="github_pat_…">
     <label for="handleInput">Your X name and @handle (for the post preview)</label>
     <input id="handleInput" placeholder="Eralda · @yourhandle">
-    <p class="hint">Saved only in this browser. Use "Disconnect" to remove it.</p>
+    <p class="hint">Saved only in this browser.</p>
     <div class="actions">
-      <button class="btn danger" value="disconnect" id="disconnectBtn" type="submit">Disconnect</button>
-      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
-      <button class="btn primary" value="save" type="submit">Save</button>
+      <button class="btn danger" value="disconnect" id="disconnectBtn">Disconnect</button>
+      <button class="btn ghost" value="cancel">Cancel</button>
+      <button class="btn primary" value="save">Save</button>
     </div>
   </form>
 </dialog>
 
 <dialog id="newDlg">
-  <form class="dlg" method="dialog" id="newForm">
-    <h3>New build</h3>
-    <p>Describe what to build. Leave it empty to let the AI pick something useful. It takes about 3–10 minutes; this page updates by itself.</p>
-    <label for="ideaInput">Idea</label>
-    <textarea id="ideaInput" placeholder="e.g. A calculator that shows how many hours of work a purchase costs you"></textarea>
+  <form class="dlg" method="dialog">
+    <h3>Build something now</h3>
+    <p>Describe it, or leave it empty: then the oldest idea in your queue is built, or the AI picks something useful. Takes about 3–10 minutes; follow it on the Overview.</p>
+    <label for="ideaNow">Idea</label>
+    <textarea id="ideaNow" placeholder="e.g. A calculator that shows how many hours of work a purchase costs you"></textarea>
     <div class="actions">
-      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
-      <button class="btn primary" value="go" type="submit">Build it</button>
+      <button class="btn ghost" value="cancel">Cancel</button>
+      <button class="btn primary" value="go">Build it</button>
     </div>
   </form>
 </dialog>
@@ -217,7 +241,7 @@
 
 <script>
 (() => {
-  // ---------- repo + site from the URL (owner.github.io/repo/studio/) ----------
+  // ---------- config ----------
   const params = new URLSearchParams(location.search);
   let OWNER, REPO;
   if (params.get("repo")) [OWNER, REPO] = params.get("repo").split("/");
@@ -226,21 +250,36 @@
     const seg = location.pathname.split("/").filter(Boolean)[0];
     REPO = seg && seg !== "studio" ? seg : `${OWNER}.github.io`;
   }
-  const SITE = new URL("../", location.href).href; // the docs/ root
+  const SITE = new URL("../", location.href).href;
   const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
+  const REPO_URL = `https://github.com/${OWNER}/${REPO}`;
+  const CRON_UTC_HOUR = 7; // keep in sync with daily-build.yml
   const URL_WEIGHT = 23, LIMIT = 280;
 
   const $ = (s) => document.querySelector(s);
   const el = (tag, props = {}, ...kids) => {
     const n = document.createElement(tag);
-    for (const [k, v] of Object.entries(props)) {
+    for (const [k, v] of Object.entries(props || {})) {
       if (k === "class") n.className = v;
       else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
       else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? "" : v);
     }
-    for (const kid of kids.flat()) if (kid != null) n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    for (const kid of kids.flat()) if (kid != null && kid !== false) n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
     return n;
   };
+  const icon = (d) => {
+    const ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
+    for (const [k, v] of Object.entries({ viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "2" })) s.setAttribute(k, v);
+    p.setAttribute("d", d); s.append(p); return s;
+  };
+  const ago = (iso) => {
+    const m = Math.round((Date.now() - new Date(iso)) / 60000);
+    if (m < 1) return "just now"; if (m < 60) return `${m} min ago`;
+    const h = Math.round(m / 60); if (h < 24) return `${h} h ago`;
+    return `${Math.round(h / 24)} d ago`;
+  };
+  const dur = (a, b) => { const s = Math.max(0, Math.round((new Date(b) - new Date(a)) / 1000)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
+  const fmtTime = (d) => d.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
 
   // ---------- state ----------
   const store = {
@@ -249,11 +288,10 @@
     get handle() { return localStorage.getItem("studio.handle") || ""; },
     set handle(v) { localStorage.setItem("studio.handle", v); },
   };
-  let builds = [];
-  let issues = new Map(); // build-dir -> issue
-  let selected = null;
+  const S = { builds: [], drafts: new Map(), ideas: [], runs: [], liveJobs: null, loaded: false, rateLimited: false };
+  const unsaved = {};
   let device = "phone";
-  const drafts = {}; // unsaved post text per build, survives re-renders
+  let startedAt = 0, pollTimer = null, wasActive = false;
 
   // ---------- GitHub API ----------
   async function gh(path, opts = {}) {
@@ -264,296 +302,441 @@
     if (!res.ok) {
       let msg = res.statusText;
       try { msg = (await res.json()).message || msg; } catch {}
-      if (res.status === 401) msg = "Token not accepted. Reconnect GitHub.";
-      if (res.status === 403 || res.status === 404) msg += store.token ? " (check the token's repo and permissions)" : " (connect GitHub first)";
+      if (res.status === 403 && /rate limit/i.test(msg)) { S.rateLimited = true; msg = "GitHub's limit for visitors is reached. Connect GitHub to keep live updates."; }
+      else if (res.status === 401) msg = "Token not accepted. Reconnect GitHub.";
+      else if (res.status === 403 || res.status === 404) msg += store.token ? " (check the token's repo and permissions)" : " (connect GitHub first)";
       throw new Error(msg);
     }
     return res.status === 204 ? null : res.json();
   }
-  const needToken = () => {
+  function needToken() {
     if (store.token) return false;
     toast("Connect GitHub first to do that.", true);
     openToken();
     return true;
-  };
+  }
 
-  // ---------- issue body helpers ----------
-  const postFromBody = (b) => (b.match(/```text\r?\n([\s\S]*?)\r?\n```/) || [])[1] ?? "";
-  const dirFromBody = (b) => (b.match(/<!-- build-dir: (\S+) -->/) || [])[1];
+  // ---------- helpers ----------
+  const postFromBody = (b) => ((b || "").match(/```text\r?\n([\s\S]*?)\r?\n```/) || [])[1] ?? "";
+  const dirFromBody = (b) => ((b || "").match(/<!-- build-dir: (\S+) -->/) || [])[1];
   const pageUrl = (b) => SITE + b.folder + "/";
   const intentUrl = (text, url) => `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
-  function bodyWithPost(body, text, url) {
-    return body
-      .replace(/```text\r?\n[\s\S]*?\r?\n```/, () => "```text\n" + text + "\n```")
-      .replace(/https:\/\/x\.com\/intent\/post\?[^)\s]+/, () => intentUrl(text, url));
-  }
+  const bodyWithPost = (body, text, url) => body
+    .replace(/```text\r?\n[\s\S]*?\r?\n```/, () => "```text\n" + text + "\n```")
+    .replace(/https:\/\/x\.com\/intent\/post\?[^)\s]+/, () => intentUrl(text, url));
+  const draftOf = (b) => S.drafts.get(`docs/${b.folder}`);
   function status(issue) {
     if (!issue) return { key: "none", label: "No draft" };
     const names = issue.labels.map((l) => l.name);
     if (names.includes("posted")) return { key: "posted", label: "Posted" };
     if (issue.state === "closed") return { key: "skipped", label: "Skipped" };
     if (names.includes("approved")) return { key: "approved", label: "Approved" };
-    return { key: "draft", label: "Draft" };
+    return { key: "draft", label: "Waiting for you" };
   }
-
   // X counts most Latin text as 1, other scripts and emoji as 2, any link as 23.
   function xLength(s) {
     let n = 0;
-    for (const ch of s) {
-      const c = ch.codePointAt(0);
-      n += (c <= 4351 || (c >= 8192 && c <= 8205) || (c >= 8208 && c <= 8223) || (c >= 8242 && c <= 8247)) ? 1 : 2;
-    }
+    for (const ch of s) { const c = ch.codePointAt(0); n += (c <= 4351 || (c >= 8192 && c <= 8205) || (c >= 8208 && c <= 8223) || (c >= 8242 && c <= 8247)) ? 1 : 2; }
     return n;
   }
+  function nextScheduled() {
+    const d = new Date(), n = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), CRON_UTC_HOUR));
+    if (n <= d) n.setUTCDate(n.getUTCDate() + 1);
+    return n;
+  }
+  const waiting = () => S.builds.filter((b) => status(draftOf(b)).key === "draft");
+  const activeRun = () => S.runs.find((r) => r.name === "Daily build" && r.status !== "completed");
+  const lastBuildRun = () => S.runs.find((r) => r.name === "Daily build");
+  // A build whose only failure was publishing counts as fine once a later "Publish site" run succeeded.
+  function republished(run) {
+    const jobs = S.liveJobs && S.liveJobs.run.id === run.id ? S.liveJobs.jobs : null;
+    const buildOk = jobs && jobs.some((j) => j.name === "build" && j.conclusion === "success");
+    return !!buildOk && S.runs.some((r) => r.name === "Publish site" && r.conclusion === "success" && new Date(r.created_at) > new Date(run.updated_at));
+  }
 
-  // ---------- data loading ----------
-  async function load() {
+  // ---------- data ----------
+  async function loadAll() {
     const res = await fetch(SITE + "builds.json", { cache: "no-store" });
-    builds = res.ok ? (await res.json()).slice().reverse() : [];
+    S.builds = res.ok ? (await res.json()).slice().reverse() : [];
+    await Promise.all([loadIssues(), loadRuns()]);
+    S.loaded = true;
+    render();
+  }
+  async function loadIssues() {
     try {
       const list = await gh("/issues?state=all&per_page=100&sort=created&direction=desc");
-      issues = new Map();
+      S.drafts = new Map(); S.ideas = [];
       for (const i of list) {
         if (i.pull_request) continue;
-        const dir = dirFromBody(i.body || "");
-        if (dir && !issues.has(dir)) issues.set(dir, i);
+        if (i.labels.some((l) => l.name === "idea")) { if (i.state === "open") S.ideas.push(i); continue; }
+        const dir = dirFromBody(i.body);
+        if (dir && !S.drafts.has(dir)) S.drafts.set(dir, i);
       }
-    } catch (e) {
-      toast(`Couldn't load drafts: ${e.message}`, true);
-    }
-    if (!selected || !builds.find((b) => b.folder === selected)) {
-      const firstDraft = builds.find((b) => status(issueOf(b)).key === "draft");
-      selected = (firstDraft || builds[0] || {}).folder || null;
-    }
-    renderList();
-    renderMain();
+      S.ideas.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+    } catch (e) { toast(e.message, true); }
   }
-  const dirty0 = (b, original) => b.folder in drafts && drafts[b.folder].trim() !== original.trim();
-  const issueOf = (b) => issues.get(`docs/${b.folder}`);
-
-  // ---------- list ----------
-  function renderList() {
-    const list = $("#list");
-    list.replaceChildren(el("h2", {}, `Builds (${builds.length})`));
-    if (!builds.length) list.append(el("p", { class: "hint", style: "padding:0 18px" }, "Nothing built yet."));
-    for (const b of builds) {
-      const st = status(issueOf(b));
-      list.append(
-        el("button", { class: "item" + (b.folder === selected ? " active" : ""), onclick: () => { selected = b.folder; renderList(); renderMain(); } },
-          el("div", { class: "day" }, `Day ${b.day} · ${b.date}`, el("span", { class: `chip ${st.key}` }, st.label)),
-          el("div", { class: "title" }, b.title)),
-      );
-    }
+  async function loadRuns() {
+    try {
+      S.runs = (await gh("/actions/runs?per_page=25")).workflow_runs;
+      const r = activeRun() || lastBuildRun();
+      S.liveJobs = r ? { run: r, jobs: (await gh(`/actions/runs/${r.id}/jobs`)).jobs } : null;
+    } catch (e) { if (!S.rateLimited) toast(e.message, true); }
   }
 
-  // ---------- main ----------
-  function renderMain() {
-    const main = $("#main");
-    const b = builds.find((x) => x.folder === selected);
-    if (!b) {
-      main.replaceChildren(el("div", { class: "empty" }, "Nothing here yet. Click ", el("b", {}, "+ New build"), " to make the first one."));
-      return;
+  // Poll while a build is running.
+  async function poll() {
+    await loadRuns();
+    const active = !!activeRun();
+    if (wasActive && !active && !startedAt) {
+      const r = lastBuildRun();
+      if (r && r.conclusion === "success") toast("New build is ready to review.");
+      else if (r) toast("The build failed. See Activity.", true);
+      setTimeout(loadAll, 5000);
     }
-    const issue = issueOf(b);
-    const st = status(issue);
-    const url = pageUrl(b);
-    const original = issue ? postFromBody(issue.body || "") : "";
-    const numWarn = issue && (issue.body || "").match(/These numbers in the post don't appear on the page: ([^\n]*?)\. Fix/);
+    if (active) startedAt = 0;
+    wasActive = active || !!startedAt;
+    render();
+    clearTimeout(pollTimer);
+    if (wasActive) pollTimer = setTimeout(poll, store.token ? 12000 : 45000);
+  }
 
-    // --- left: info + app preview ---
-    const frameWrap = el("div", { class: "frame-wrap" });
+  // ---------- router ----------
+  const route = () => {
+    const [r, arg] = location.hash.replace(/^#\/?/, "").split("/");
+    return { r: r || "overview", arg: arg ? decodeURIComponent(arg) : null };
+  };
+  addEventListener("hashchange", () => { render(true); scrollTo(0, 0); });
+
+  function render(force) {
+    const { r, arg } = route();
+    document.querySelectorAll(".nav a").forEach((a) => a.classList.toggle("on", a.dataset.r === r));
+    const w = waiting().length;
+    $("#waitBadge").hidden = !w; $("#waitBadge").textContent = w;
+    $("#connectBtn").textContent = store.token ? "GitHub connected" : "Connect GitHub";
+    if (!S.loaded) return;
+    const page = $("#page");
+    // Don't wipe something half-typed when a background refresh re-renders.
+    const f = document.activeElement;
+    if (!force && f && /TEXTAREA|INPUT/.test(f.tagName) && page.contains(f)) return;
+    const view = { overview, builds: () => buildsView(arg), ideas: ideasView, activity: activityView, how: howView }[r] || overview;
+    page.replaceChildren(...[].concat(view()).filter(Boolean));
+    if (r === "builds") fitFrame();
+  }
+
+  // ---------- views: overview ----------
+  const PHASES = [
+    { name: "Getting ready", match: (s) => /set up|checkout|setup-node|npm ci|playwright/i.test(s) },
+    { name: "AI builds the app", match: (s) => /build today/i.test(s) },
+    { name: "Screenshot + checks", match: (s) => /screenshot/i.test(s) },
+    { name: "Draft the post", match: (s) => /commit|approval/i.test(s) },
+    { name: "Publish website", match: (s, job) => /deploy/i.test(job) },
+  ];
+  function phaseStates(live) {
+    const out = PHASES.map(() => ({ done: 0, running: 0, failed: 0, total: 0 }));
+    if (live) for (const job of live.jobs) {
+      const steps = /deploy/i.test(job.name) ? [{ name: "deploy", status: job.status, conclusion: job.conclusion }] : job.steps || [];
+      for (const st of steps) {
+        if (/^(post |complete job)/i.test(st.name)) continue; // GitHub's cleanup steps
+        const i = PHASES.findIndex((p) => p.match(st.name, job.name));
+        if (i < 0) continue;
+        out[i].total++;
+        if (st.conclusion === "failure") out[i].failed++;
+        else if (st.status === "completed") out[i].done++;
+        else if (st.status === "in_progress") out[i].running++;
+      }
+    }
+    const states = out.map((c) => c.failed ? "failed" : c.running ? "running" : c.total && c.done === c.total ? "done" : c.done ? "running" : "pending");
+    if (live && live.run.status !== "completed" && !states.some((s) => s === "running" || s === "failed")) {
+      const next = states.indexOf("pending"); if (next >= 0) states[next] = "running";
+    }
+    if (!live && startedAt) states[0] = "running";
+    return states;
+  }
+
+  function overview() {
+    const run = activeRun(), last = lastBuildRun(), live = S.liveJobs;
+    let kind = "ok", title, sub, action;
+    if (run || startedAt) {
+      kind = "running"; title = "Building now…";
+      sub = run ? `Started ${ago(run.run_started_at || run.created_at)} · ${run.event === "schedule" ? "daily schedule" : "started by you"}. This page updates by itself.` : "Starting up…";
+      action = run ? el("a", { class: "btn", href: run.html_url, target: "_blank", rel: "noopener" }, "Details ↗") : el("span");
+    } else if (last && last.conclusion === "failure" && !republished(last) && Date.now() - new Date(last.updated_at) < 24 * 3600e3) {
+      kind = "failure"; title = "The last build failed";
+      sub = `${ago(last.updated_at)}. Next try: ${fmtTime(nextScheduled())}, or start one now.`;
+      action = el("a", { class: "btn", href: last.html_url, target: "_blank", rel: "noopener" }, "See why ↗");
+    } else {
+      const n = nextScheduled(), h = Math.max(1, Math.round((n - Date.now()) / 3600e3));
+      title = "Automation is on";
+      sub = `Next build: ${fmtTime(n)} (in about ${h} h). GitHub sometimes starts it a few hours late.`;
+      action = el("button", { class: "btn primary", type: "button", onclick: openNew }, "Build one now");
+    }
+    const states = phaseStates(live);
+    if (live && live.run.status === "completed" && states[4] === "failed" && republished(live.run)) states[4] = "done";
+    const showSteps = run || startedAt || (live && live.run.status === "completed" && Date.now() - new Date(live.run.updated_at) < 6 * 3600e3);
+    const stepLabel = { pending: "Waiting", running: "Working…", done: "Done", failed: "Failed" };
+    const posted = S.builds.filter((b) => status(draftOf(b)).key === "posted").length;
+    const w = waiting(), latest = S.builds[0];
+    const iconPath = kind === "running" ? "M12 7v5l3 2M12 21a9 9 0 110-18 9 9 0 010 18z" : kind === "failure" ? "M12 8v5M12 16h.01M12 21a9 9 0 110-18 9 9 0 010 18z" : "M5 13l4 4L19 7";
+
+    return [
+      el("div", { class: "page-head" }, el("div", {}, el("h1", {}, "Overview"), el("p", {}, "Everything the automation is doing, in one place."))),
+      el("div", { class: "card", style: "margin-bottom:16px" },
+        el("div", { class: "status" }, el("div", { class: `status-icon ${kind}` }, icon(iconPath)), el("div", {}, el("h2", {}, title), el("p", {}, sub)), action),
+        showSteps ? el("div", { class: "steps" }, PHASES.map((p, i) => el("div", { class: `step ${states[i]}` }, el("b", {}, p.name), el("span", {}, stepLabel[states[i]])))) : null),
+      el("div", { class: "stats", style: "margin-bottom:16px" },
+        stat(S.builds.length, "Built", "#/builds"),
+        stat(w.length, "Waiting for you", w[0] ? `#/builds/${encodeURIComponent(w[0].folder)}` : "#/builds"),
+        stat(posted, "Posted on X", "#/builds"),
+        stat(S.ideas.length, "Ideas in queue", "#/ideas")),
+      el("div", { class: "two" },
+        el("div", { class: "card" },
+          el("div", { class: "card-head" }, el("h3", {}, "Waiting for you"), el("div", { class: "spacer" }), el("span", { class: "muted" }, "Review, edit, post")),
+          w.length ? el("div", {}, w.map(buildRow)) : el("div", { class: "empty" }, "Nothing to review. New builds show up here.")),
+        latest ? el("a", { class: "card latest", href: `#/builds/${encodeURIComponent(latest.folder)}`, style: "text-decoration:none;color:inherit;display:block" },
+          el("img", { src: `${pageUrl(latest)}og.png`, alt: "" }),
+          el("div", { class: "card-body" }, el("div", { class: "muted" }, `Latest · Day ${latest.day}`), el("div", { style: "font-weight:700;font-size:16px" }, latest.title), el("div", { class: "muted" }, latest.use || latest.tagline))) : el("div")),
+      S.rateLimited && !store.token ? el("p", { class: "warn", style: "margin-top:16px" }, "Live updates are paused: GitHub limits visitors who aren't connected. Click Connect GitHub to fix this.") : null,
+    ];
+  }
+  const stat = (n, label, href) => el("a", { class: "card stat", href, style: "text-decoration:none;color:inherit" }, el("div", { class: "n" }, n), el("div", { class: "l" }, label));
+  const buildRow = (b) => {
+    const st = status(draftOf(b));
+    return el("a", { class: "row", href: `#/builds/${encodeURIComponent(b.folder)}` },
+      el("img", { class: "thumb", src: `${pageUrl(b)}og.png`, alt: "", loading: "lazy" }),
+      el("div", { class: "grow" }, el("div", { class: "t" }, b.title), el("div", { class: "s" }, `Day ${b.day} · ${b.date}`)),
+      el("span", { class: `chip ${st.key}` }, st.label));
+  };
+
+  // ---------- views: builds ----------
+  function buildsView(arg) {
+    if (!S.builds.length) return [el("div", { class: "page-head" }, el("h1", {}, "Builds")), el("div", { class: "card empty" }, "Nothing built yet. Click + New build.")];
+    const b = S.builds.find((x) => x.folder === arg) || waiting()[0] || S.builds[0];
+    const list = el("div", { class: "card blist" }, S.builds.map((x) => {
+      const st = status(draftOf(x));
+      return el("a", { class: "bitem" + (x === b ? " on" : ""), href: `#/builds/${encodeURIComponent(x.folder)}` },
+        el("div", { class: "d" }, `Day ${x.day} · ${x.date}`, el("span", { class: `chip ${st.key}` }, st.label)),
+        el("div", { class: "t" }, x.title));
+    }));
+    return [el("div", { class: "page-head" }, el("div", {}, el("h1", {}, "Builds"), el("p", {}, "Try each app, see the post as it will look, edit it, and post."))),
+      el("div", { class: "builds" }, list, detail(b))];
+  }
+
+  function detail(b) {
+    const issue = draftOf(b), st = status(issue), url = pageUrl(b);
+    const original = postFromBody(issue?.body);
+    const numWarn = (issue?.body || "").match(/These numbers in the post don't appear on the page: ([^\n]*?)\. Fix/);
+
     const iframe = el("iframe", { src: url, title: `${b.title} preview`, sandbox: "allow-scripts allow-forms", loading: "lazy" });
-    frameWrap.append(iframe);
-    const stage = el("div", { class: "stage" }, frameWrap);
+    const wrap = el("div", { class: "frame-wrap", id: "frameWrap" }, iframe);
     const seg = el("div", { class: "seg", role: "group", "aria-label": "Preview size" },
-      ["phone", "desktop"].map((d) => el("button", { class: d === device ? "on" : "", type: "button", onclick: () => { device = d; renderMain(); } }, d === "phone" ? "Phone" : "Desktop")));
+      ["phone", "desktop"].map((d) => el("button", { class: d === device ? "on" : "", type: "button", onclick: () => { device = d; render(true); } }, d === "phone" ? "Phone" : "Desktop")));
 
-    const left = el("section", {},
-      el("div", { class: "card", style: "margin-bottom:24px" },
-        el("div", { class: "card-body" },
-          el("div", { class: "meta-row" },
-            el("span", { class: `chip ${st.key}` }, st.label),
-            el("span", { class: "chip" }, b.kind === "learn" ? "Learn something" : b.kind === "tool" ? "Useful tool" : "Build"),
-            el("span", { class: "lc-domain" }, `Day ${b.day} · ${b.date}`)),
-          el("h1", { class: "meta-title" }, b.title),
-          el("p", { class: "meta-use" }, b.use || b.tagline),
-          b.idea ? el("p", { class: "hint" }, `Your idea: ${b.idea}`) : null)),
-      el("div", { class: "card" },
-        el("div", { class: "card-head" },
-          el("h3", {}, "The app"), el("div", { class: "spacer" }), seg,
-          el("a", { class: "btn ghost", href: url, target: "_blank", rel: "noopener" }, "Open ↗")),
-        stage));
-
-    // --- right: post editor + preview ---
-    const ta = el("textarea", { id: "postText", "aria-label": "Post text" });
-    ta.value = drafts[b.folder] ?? original ?? "";
+    const ta = el("textarea", { class: "big", "aria-label": "Post text" });
+    ta.value = unsaved[b.folder] ?? original;
     const counter = el("div", { class: "counter" });
     const previewText = el("div", { class: "post-text" });
-    const handle = store.handle || "Your name · @you";
-    const [name, at] = handle.includes("·") ? handle.split("·").map((s) => s.trim()) : [handle, ""];
-    const host = new URL(url).hostname;
-
+    const [name, at] = (store.handle || "Your name · @you").split("·").map((s) => s.trim());
+    const saveBtn = el("button", { class: "btn", type: "button", onclick: () => save(issue, b, ta.value.trim()) }, "Save text");
+    const postBtn = el("a", { class: "btn blue", target: "_blank", rel: "noopener", onclick: () => askPosted(issue) }, "Post on X ↗");
     const update = () => {
-      const t = ta.value.trim();
-      const total = xLength(t) + 1 + URL_WEIGHT;
-      counter.replaceChildren(
-        el("span", {}, "The link is added at the end automatically."),
-        el("span", { class: total > LIMIT ? "over" : "" }, `${total} / ${LIMIT}`));
+      const t = ta.value.trim(), total = xLength(t) + 1 + URL_WEIGHT;
+      counter.replaceChildren(el("span", {}, "The link is added at the end automatically."), el("span", { class: total > LIMIT ? "over" : "" }, `${total} / ${LIMIT}`));
       previewText.replaceChildren(t, t ? "\n" : "", el("span", { class: "link" }, url.replace(/^https?:\/\//, "")));
-      dirty = t !== original.trim();
-      if (dirty) drafts[b.folder] = ta.value; else delete drafts[b.folder];
+      const dirty = t !== original.trim();
+      if (dirty) unsaved[b.folder] = ta.value; else delete unsaved[b.folder];
       saveBtn.disabled = !issue || !dirty;
       postBtn.href = intentUrl(t, url);
       postBtn.classList.toggle("disabled", total > LIMIT);
     };
-    let dirty = false;
-
-    const saveBtn = el("button", { class: "btn", type: "button", onclick: () => save(issue, b, ta.value.trim()) }, "Save text");
-    const postBtn = el("a", { class: "btn blue", target: "_blank", rel: "noopener", onclick: () => afterPostClick(issue) }, "Post on X ↗");
-    const skipBtn = el("button", { class: "btn ghost danger", type: "button", onclick: () => skip(issue) }, "Skip");
-    const botBtn = el("button", { class: "btn ghost", type: "button", title: "Needs X API secrets in the repo (see README)", onclick: () => approveBot(issue, b, ta.value.trim()) }, "Let the bot post");
     ta.addEventListener("input", update);
 
-    const right = el("section", {},
-      el("div", { class: "card editor", style: "margin-bottom:24px" },
-        el("div", { class: "card-head" }, el("h3", {}, "Post text")),
-        el("div", { class: "card-body" },
-          issue ? null : el("p", { class: "hint", style: "margin:0 0 10px" }, "This build has no draft issue, so edits can't be saved. You can still post it."),
-          numWarn && !dirty0(b, original) ? el("p", { class: "warn" }, `Check the numbers: ${numWarn[1].replace(/`/g, "")} in the post don't appear on the page.`) : null,
-          ta, counter,
-          el("div", { class: "actions" }, postBtn, saveBtn, st.key === "draft" ? botBtn : null, st.key === "draft" || st.key === "approved" ? skipBtn : null),
-          el("p", { class: "hint" }, "“Post on X” opens X with your text ready. Press Post there, then come back and mark it as posted."))),
-      el("div", { class: "card" },
-        el("div", { class: "card-head" }, el("h3", {}, "How it looks in the feed")),
-        el("article", { class: "post" },
-          el("div", { class: "avatar" }, OWNER ? el("img", { src: `https://avatars.githubusercontent.com/${OWNER}?s=88`, alt: "" }) : name[0]),
-          el("div", {},
-            el("div", { class: "who" }, el("b", {}, name), at ? el("span", {}, at) : null, el("span", {}, "· now")),
-            previewText,
-            el("a", { class: "linkcard", href: url, target: "_blank", rel: "noopener" },
-              el("img", { src: `${url}og.png?v=${b.date}`, alt: "Link preview image" }),
-              el("div", { class: "lc-body" }, el("div", { class: "lc-domain" }, host), el("div", { class: "lc-title" }, b.title)))))));
-
-    main.replaceChildren(left, right);
+    const open = st.key === "draft" || st.key === "approved";
+    const node = el("div", { class: "detail" },
+      el("section", { class: "grid" },
+        el("div", { class: "card card-body" },
+          el("div", { class: "meta-row" }, el("span", { class: `chip ${st.key}` }, st.label),
+            el("span", { class: "chip" }, b.kind === "learn" ? "Learn something" : b.kind === "tool" ? "Useful tool" : "Build"),
+            el("span", { class: "muted" }, `Day ${b.day} · ${b.date}`)),
+          el("h2", { class: "meta-title" }, b.title),
+          el("p", { style: "margin:0;color:var(--ink-2)" }, b.use || b.tagline),
+          el("p", { class: "hint" }, b.idea ? `Idea: ${b.idea}` : "Idea: picked by the AI")),
+        el("div", { class: "card" },
+          el("div", { class: "card-head" }, el("h3", {}, "The app"), el("div", { class: "spacer" }), seg,
+            el("a", { class: "btn ghost", href: url, target: "_blank", rel: "noopener" }, "Open ↗")),
+          el("div", { class: "stage", id: "stage" }, wrap))),
+      el("section", { class: "grid" },
+        el("div", { class: "card" },
+          el("div", { class: "card-head" }, el("h3", {}, "Post text")),
+          el("div", { class: "card-body" },
+            !issue ? el("p", { class: "hint", style: "margin:0 0 10px" }, "No draft for this build, so edits can't be saved. You can still post it.") : null,
+            numWarn && !(b.folder in unsaved) ? el("p", { class: "warn" }, `Check the numbers: ${numWarn[1].replace(/`/g, "")} in the post don't appear on the page.`) : null,
+            ta, counter,
+            el("div", { class: "actions" }, postBtn, saveBtn,
+              open ? el("button", { class: "btn ghost", type: "button", onclick: () => markPosted(issue) }, "I posted it") : null,
+              st.key === "draft" ? el("button", { class: "btn ghost", type: "button", title: "Needs X API secrets (see README)", onclick: () => approveBot(issue, b, ta.value.trim()) }, "Let the bot post") : null,
+              open ? el("button", { class: "btn ghost danger", type: "button", onclick: () => skip(issue) }, "Skip") : null),
+            el("p", { class: "hint" }, "“Post on X” opens X with your text ready. Press Post there, then click “I posted it”."))),
+        el("div", { class: "card" },
+          el("div", { class: "card-head" }, el("h3", {}, "How it looks in the feed")),
+          el("article", { class: "post" },
+            el("div", { class: "avatar" }, el("img", { src: `https://avatars.githubusercontent.com/${OWNER}?s=88`, alt: "" })),
+            el("div", {},
+              el("div", { class: "who" }, el("b", {}, name || "Your name"), at ? el("span", {}, at) : null, el("span", {}, "· now")),
+              previewText,
+              el("a", { class: "linkcard", href: url, target: "_blank", rel: "noopener" },
+                el("img", { src: `${url}og.png`, alt: "Link preview image" }),
+                el("div", { class: "lc-body" }, el("div", { class: "lc-domain" }, new URL(url).hostname), el("div", { class: "lc-title" }, b.title))))))));
     update();
-    fitFrame(stage, frameWrap, iframe);
+    return node;
   }
 
-  // Scale the real-size page down so it fits the card.
-  function fitFrame(stage, wrap, iframe) {
+  function fitFrame() {
+    const stage = $("#stage"), wrap = $("#frameWrap");
+    if (!stage || !wrap) return;
+    const iframe = wrap.querySelector("iframe");
     const [w, h] = device === "phone" ? [390, 780] : [1280, 800];
-    const avail = stage.clientWidth - 40;
-    const maxH = device === "phone" ? Math.min(640, window.innerHeight - 220) : 9999;
-    const scale = Math.min(1, avail / w, maxH / h);
-    iframe.style.width = w + "px";
-    iframe.style.height = h + "px";
-    iframe.style.transform = `scale(${scale})`;
+    const scale = Math.min(1, (stage.clientWidth - 40) / w, device === "phone" ? Math.min(640, innerHeight - 200) / h : 1);
+    Object.assign(iframe.style, { width: w + "px", height: h + "px", transform: `scale(${scale})` });
     wrap.className = "frame-wrap" + (device === "phone" ? " phone" : "");
-    wrap.style.width = Math.round(w * scale) + "px";
-    wrap.style.height = Math.round(h * scale) + "px";
+    Object.assign(wrap.style, { width: Math.round(w * scale) + "px", height: Math.round(h * scale) + "px" });
   }
-  window.addEventListener("resize", () => {
-    const stage = document.querySelector(".stage");
-    if (stage) fitFrame(stage, stage.firstChild, stage.querySelector("iframe"));
-  });
+  addEventListener("resize", fitFrame);
+
+  // ---------- views: ideas ----------
+  function ideasView() {
+    const ta = el("textarea", { class: "big", id: "ideaText", "aria-label": "New idea", placeholder: "Describe something people could use or learn from…\ne.g. How many years of salary does a flat cost in each Albanian city?", style: "min-height:90px" });
+    const add = async () => {
+      const text = ta.value.trim();
+      if (!text || needToken()) return;
+      const [first, ...rest] = text.split("\n");
+      const title = first.length > 90 ? first.slice(0, 87) + "…" : first;
+      const body = ((first.length > 90 ? first + "\n" : "") + rest.join("\n")).trim();
+      try {
+        await gh("/issues", { method: "POST", body: { title, body: body || undefined, labels: ["idea"] } });
+        ta.value = ""; ta.blur(); toast("Idea added to the queue.");
+        await loadIssues(); render(true);
+      } catch (e) { toast(`Couldn't add: ${e.message}`, true); }
+    };
+    return [
+      el("div", { class: "page-head" }, el("div", {}, el("h1", {}, "Ideas"), el("p", {}, "The daily build takes the oldest idea first. With no ideas, the AI picks something useful."))),
+      el("div", { class: "card", style: "margin-bottom:16px" },
+        el("div", { class: "card-body" }, ta, el("div", { class: "actions" }, el("button", { class: "btn primary", type: "button", onclick: add }, "Add to queue")))),
+      el("div", { class: "card" },
+        el("div", { class: "card-head" }, el("h3", {}, `Queue (${S.ideas.length})`)),
+        S.ideas.length ? el("div", {}, S.ideas.map((i, n) => el("div", { class: "row" },
+          el("span", { class: "chip" }, n === 0 ? "Next" : `#${n + 1}`),
+          el("div", { class: "grow" }, el("div", { class: "t", style: "white-space:normal" }, i.title), i.body ? el("div", { class: "s" }, i.body.slice(0, 200)) : null, el("div", { class: "s" }, `Added ${ago(i.created_at)}`)),
+          el("button", { class: "btn sm", type: "button", onclick: () => buildIdea(i) }, "Build now"),
+          el("button", { class: "btn sm ghost danger", type: "button", onclick: () => removeIdea(i) }, "Remove"))))
+          : el("div", { class: "empty" }, "No ideas queued. Add one above, or let the AI choose.")),
+    ];
+  }
+  async function removeIdea(i) {
+    if (needToken()) return;
+    try { await gh(`/issues/${i.number}`, { method: "PATCH", body: { state: "closed", state_reason: "not_planned" } }); toast("Removed."); await loadIssues(); render(true); }
+    catch (e) { toast(e.message, true); }
+  }
+  const buildIdea = (i) => { if (!needToken()) dispatch({ idea_issue: String(i.number) }); };
+
+  // ---------- views: activity ----------
+  function activityView() {
+    const label = (r) => ({ "Daily build": "Build", "Publish site": "Publish website", "Post approved draft to X": "Post to X" }[r.name] || r.name);
+    const by = (r) => ({ schedule: "on schedule", workflow_dispatch: "started by you", push: "after a change", issues: "after approval" }[r.event] || r.event);
+    const chip = (r) => r.status !== "completed" ? el("span", { class: "chip running" }, "Running")
+      : el("span", { class: `chip ${r.conclusion}` }, { success: "Done", failure: "Failed", cancelled: "Stopped" }[r.conclusion] || r.conclusion || "—");
+    return [
+      el("div", { class: "page-head" }, el("div", {}, el("h1", {}, "Activity"), el("p", {}, "Everything the automation ran, newest first.")), el("div", { class: "spacer" }),
+        el("a", { class: "btn", href: `${REPO_URL}/actions`, target: "_blank", rel: "noopener" }, "Open on GitHub ↗")),
+      el("div", { class: "card" }, S.runs.length ? el("div", {}, S.runs.map((r) => el("a", { class: "row", href: r.html_url, target: "_blank", rel: "noopener" },
+        chip(r),
+        el("div", { class: "grow" }, el("div", { class: "t" }, `${label(r)}: ${r.display_title}`),
+          el("div", { class: "s" }, `${ago(r.created_at)} · ${by(r)}${r.status === "completed" ? ` · took ${dur(r.run_started_at || r.created_at, r.updated_at)}` : ""}`)),
+        el("span", { class: "muted" }, "↗"))))
+        : el("div", { class: "empty" }, S.rateLimited ? "Connect GitHub to load activity." : "No runs yet.")),
+    ];
+  }
+
+  // ---------- views: how it works ----------
+  function howView() {
+    const steps = [
+      ["You or the AI", "Pick an idea", "Each morning it takes the oldest idea from your queue. If the queue is empty, the AI invents a useful tool or a lesson."],
+      ["Gemini AI", "Build the app", "The AI writes a complete, working web page: a tool people can use, or an interactive lesson."],
+      ["Robot browser", "Screenshot + checks", "A browser opens the page and saves the picture X shows under your post. It also checks the post's numbers against the page."],
+      ["GitHub", "Publish it", "The page goes live on your website, so anyone with the link can use it."],
+      ["GitHub", "Draft the post", "A draft appears here under Builds, marked “Waiting for you”."],
+      ["You", "Review and post", "Try the app, edit the text if you want, press Post on X. Or skip it."],
+    ];
+    const at = new Date(Date.UTC(2000, 0, 1, CRON_UTC_HOUR)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return [
+      el("div", { class: "page-head" }, el("div", {}, el("h1", {}, "How it works"), el("p", {}, "One new thing every day, and nothing gets posted without you."))),
+      el("div", { class: "flow" }, steps.map(([who, h, p]) => el("div", { class: "card" }, el("div", { class: "who-tag" }, who), el("h3", {}, h), el("p", {}, p)))),
+      el("div", { class: "facts" },
+        el("div", { class: "card" }, el("h3", {}, "When"), el("p", {}, `Every day at ${at} your time, sometimes a few hours later. Use “+ New build” any time.`)),
+        el("div", { class: "card" }, el("h3", {}, "Cost"), el("p", {}, "Free: Gemini's free tier builds the apps and GitHub hosts everything.")),
+        el("div", { class: "card" }, el("h3", {}, "Where things live"), el("p", {}, "Public site: ", el("a", { href: SITE, target: "_blank", rel: "noopener" }, new URL(SITE).host + new URL(SITE).pathname), ". Code: ", el("a", { href: REPO_URL, target: "_blank", rel: "noopener" }, "GitHub repo"), "."))),
+    ];
+  }
 
   // ---------- actions ----------
   async function save(issue, b, text, quiet) {
     if (!issue || needToken()) return false;
     try {
       const updated = await gh(`/issues/${issue.number}`, { method: "PATCH", body: { body: bodyWithPost(issue.body, text, pageUrl(b)) } });
-      issues.set(`docs/${b.folder}`, updated);
-      delete drafts[b.folder];
-      if (!quiet) { toast("Saved."); renderMain(); }
+      S.drafts.set(`docs/${b.folder}`, updated); delete unsaved[b.folder];
+      if (!quiet) { toast("Saved."); render(true); }
       return true;
     } catch (e) { toast(`Save failed: ${e.message}`, true); return false; }
   }
-
-  function afterPostClick(issue) {
+  function askPosted(issue) {
     if (!issue || status(issue).key === "posted") return;
-    setTimeout(() => {
-      const bar = el("div", { class: "card", style: "grid-column:1/-1;padding:14px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
-        el("b", {}, "Did you post it on X?"), el("div", { class: "spacer", style: "flex:1" }),
-        el("button", { class: "btn", type: "button", onclick: () => bar.remove() }, "Not yet"),
-        el("button", { class: "btn primary", type: "button", onclick: () => markPosted(issue) }, "Yes, mark as posted"));
-      $("#main").prepend(bar);
-    }, 800);
+    setTimeout(() => toast("Posted it? Click “I posted it” to mark it done."), 1200);
   }
-
   async function markPosted(issue) {
-    if (needToken()) return;
+    if (!issue || needToken()) return;
     try {
       await gh(`/issues/${issue.number}/labels`, { method: "POST", body: { labels: ["posted"] } });
       await gh(`/issues/${issue.number}/labels/draft`, { method: "DELETE" }).catch(() => {});
       await gh(`/issues/${issue.number}`, { method: "PATCH", body: { state: "closed", state_reason: "completed" } });
-      toast("Marked as posted.");
-      await load();
+      toast("Marked as posted. 🎉"); await loadIssues(); render(true);
     } catch (e) { toast(`Couldn't update: ${e.message}`, true); }
   }
-
   async function skip(issue) {
     if (!issue || needToken()) return;
-    try {
-      await gh(`/issues/${issue.number}`, { method: "PATCH", body: { state: "closed", state_reason: "not_planned" } });
-      toast("Skipped.");
-      await load();
-    } catch (e) { toast(`Couldn't skip: ${e.message}`, true); }
+    try { await gh(`/issues/${issue.number}`, { method: "PATCH", body: { state: "closed", state_reason: "not_planned" } }); toast("Skipped."); await loadIssues(); render(true); }
+    catch (e) { toast(`Couldn't skip: ${e.message}`, true); }
   }
-
   async function approveBot(issue, b, text) {
     if (!issue || needToken()) return;
     if (text !== postFromBody(issue.body).trim() && !(await save(issue, b, text, true))) return;
-    try {
-      await gh(`/issues/${issue.number}/labels`, { method: "POST", body: { labels: ["approved"] } });
-      toast("Approved. The bot posts it in about a minute (needs X API secrets).");
-      setTimeout(load, 60000);
-      await load();
-    } catch (e) { toast(`Couldn't approve: ${e.message}`, true); }
+    try { await gh(`/issues/${issue.number}/labels`, { method: "POST", body: { labels: ["approved"] } }); toast("Approved. The bot posts it in about a minute (needs X API secrets)."); await loadIssues(); render(true); }
+    catch (e) { toast(`Couldn't approve: ${e.message}`, true); }
   }
-
-  // ---------- new build + run status ----------
-  let polling = null;
-  async function checkRuns() {
+  async function dispatch(inputs) {
     try {
-      const { workflow_runs: runs } = await gh("/actions/workflows/daily-build.yml/runs?per_page=1");
-      const r = runs[0];
-      const active = r && r.status !== "completed";
-      $("#runStatus").hidden = !active;
-      if (active) {
-        const mins = Math.max(0, Math.round((Date.now() - new Date(r.run_started_at || r.created_at)) / 60000));
-        $("#runText").textContent = `Building… ${mins} min`;
-        if (!polling) polling = setInterval(checkRuns, 20000);
-      } else if (polling) {
-        clearInterval(polling); polling = null;
-        if (r.conclusion === "success") { toast("New build is ready."); selected = null; }
-        else toast(`The build failed. Details: ${r.html_url}`, true);
-        setTimeout(load, 4000); // give Pages a moment to publish
-      }
-    } catch {}
-  }
-
-  $("#newBtn").addEventListener("click", () => { if (!needToken()) { $("#ideaInput").value = ""; $("#newDlg").showModal(); } });
-  $("#newDlg").addEventListener("close", async () => {
-    if ($("#newDlg").returnValue !== "go") return;
-    const idea = $("#ideaInput").value.trim();
-    try {
-      await gh("/actions/workflows/daily-build.yml/dispatches", { method: "POST", body: { ref: "main", inputs: idea ? { idea } : {} } });
-      toast("Build started. This page will update when it's ready.");
-      $("#runStatus").hidden = false; $("#runText").textContent = "Starting…";
-      setTimeout(checkRuns, 6000);
-      if (!polling) polling = setInterval(checkRuns, 20000);
+      await gh("/actions/workflows/daily-build.yml/dispatches", { method: "POST", body: { ref: "main", inputs } });
+      toast("Build started. Follow it here.");
+      startedAt = Date.now(); wasActive = true;
+      setTimeout(() => { if (startedAt && Date.now() - startedAt > 85000) startedAt = 0; }, 90000);
+      if (location.hash !== "#/overview") location.hash = "#/overview"; else render(true);
+      clearTimeout(pollTimer); pollTimer = setTimeout(poll, 5000);
     } catch (e) { toast(`Couldn't start: ${e.message}`, true); }
+  }
+
+  function openNew() { if (!needToken()) { $("#ideaNow").value = ""; $("#newDlg").showModal(); } }
+  $("#newBtn").addEventListener("click", openNew);
+  $("#newDlg").addEventListener("close", () => {
+    if ($("#newDlg").returnValue !== "go") return;
+    const idea = $("#ideaNow").value.trim();
+    dispatch(idea ? { idea } : {});
   });
 
   // ---------- connect ----------
   function openToken() {
     $("#repoName").textContent = `${OWNER}/${REPO}`;
-    $("#tokenInput").value = store.token;
-    $("#handleInput").value = store.handle;
+    $("#tokenInput").value = store.token; $("#handleInput").value = store.handle;
     $("#disconnectBtn").hidden = !store.token;
     $("#tokenDlg").showModal();
   }
-  function renderConnect() { $("#connectBtn").textContent = store.token ? "GitHub connected" : "Connect GitHub"; }
   $("#connectBtn").addEventListener("click", openToken);
   $("#tokenDlg").addEventListener("close", async () => {
     const v = $("#tokenDlg").returnValue;
@@ -563,27 +746,23 @@
       const t = $("#tokenInput").value.trim();
       if (t && t !== store.token) {
         store.token = t;
-        try { await gh(""); toast("Connected."); } catch (e) { store.token = ""; toast(e.message, true); }
+        try { await gh(""); S.rateLimited = false; toast("Connected."); } catch (e) { store.token = ""; toast(e.message, true); }
       }
     }
-    renderConnect();
-    load();
+    loadAll();
   });
 
   // ---------- toast ----------
   let toastTimer;
   function toast(msg, err) {
-    const t = $("#toast");
-    t.textContent = msg;
-    t.className = "toast show" + (err ? " err" : "");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => (t.className = "toast" + (err ? " err" : "")), err ? 6000 : 3000);
+    const t = $("#toast"); t.textContent = msg; t.className = "toast show" + (err ? " err" : "");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = "toast"), err ? 6000 : 3500);
   }
 
-  if (!OWNER) { $("#main").replaceChildren(el("div", { class: "empty" }, "Open this page on GitHub Pages, or add ?repo=owner/name to the URL.")); return; }
-  renderConnect();
-  load();
-  checkRuns();
+  if (!OWNER) { $("#page").replaceChildren(el("div", { class: "empty" }, "Open this page on GitHub Pages, or add ?repo=owner/name to the URL.")); return; }
+  loadAll().then(() => { wasActive = !!activeRun(); if (wasActive) poll(); });
+  // Refresh quietly every few minutes so new builds appear without reloading.
+  setInterval(() => { if (!activeRun() && !startedAt && !document.hidden) loadAll(); }, 5 * 60 * 1000);
 })();
 </script>
 </body>

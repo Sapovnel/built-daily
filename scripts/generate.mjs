@@ -29,9 +29,31 @@ function takeIdeaFromQueue() {
   };
 }
 
+// Ideas added from the Studio are GitHub issues labeled "idea". Oldest first; only the owner's/collaborators' count.
+async function takeIdeaFromIssues() {
+  const repo = process.env.GITHUB_REPOSITORY, token = process.env.GITHUB_TOKEN;
+  if (!repo || !token) return null;
+  const headers = { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" };
+  const api = `https://api.github.com/repos/${repo}/issues`;
+  const wanted = (process.env.IDEA_ISSUE || "").trim();
+  let list;
+  if (wanted) {
+    const r = await fetch(`${api}/${encodeURIComponent(wanted)}`, { headers });
+    list = r.ok ? [await r.json()] : [];
+  } else {
+    const r = await fetch(`${api}?labels=idea&state=open&sort=created&direction=asc&per_page=50`, { headers });
+    list = r.ok ? await r.json() : [];
+  }
+  const i = list.find(
+    (x) => x.state === "open" && ["OWNER", "MEMBER", "COLLABORATOR"].includes(x.author_association) && x.labels.some((l) => l.name === "idea"),
+  );
+  return i ? { idea: [i.title, i.body].filter(Boolean).join("\n").trim(), number: i.number } : null;
+}
+
 const override = (process.env.IDEA || "").trim();
-const queued = override ? null : takeIdeaFromQueue();
-const idea = override || queued?.idea || null;
+const fromIssue = override || DRY_RUN ? null : await takeIdeaFromIssues();
+const queued = override || fromIssue ? null : takeIdeaFromQueue();
+const idea = override || fromIssue?.idea || queued?.idea || null;
 
 const manifest = readManifest();
 const day = manifest.length + 1;
@@ -176,7 +198,7 @@ fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(
   path.join(OUT, "last.json"),
   JSON.stringify(
-    { day, folder, dir: path.relative(ROOT, dir).split(path.sep).join("/"), url: pageUrl, dryRun: DRY_RUN, ...meta, idea: idea || null },
+    { day, folder, dir: path.relative(ROOT, dir).split(path.sep).join("/"), url: pageUrl, dryRun: DRY_RUN, ideaIssue: fromIssue?.number ?? null, ...meta, idea: idea || null },
     null,
     2,
   ),

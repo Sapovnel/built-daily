@@ -14,11 +14,12 @@ you        ─►  tap "open X with this post ready"   (free)
 
 ## The Studio
 
-Open **`https://<user>.github.io/<repo>/studio/`**. It shows:
-- every build and its status (draft, posted or skipped)
-- the live app in a phone or desktop frame
-- the post as it will look in the feed, with a text box to edit it and a character counter
-- buttons: **Post on X**, **Save text**, **Skip**, **Let the bot post**, and **+ New build** (type an idea and build it now)
+Open **`https://<user>.github.io/<repo>/studio/`**. It has five sections:
+- **Overview:** whether the automation is on, when the next build runs, live step-by-step progress during a build, counts, and what's waiting for you
+- **Builds:** each app in a phone or desktop frame, the post as it will look in the feed, a text box to edit it with a character counter, and buttons for **Post on X**, **I posted it**, **Save text**, **Skip** and **Let the bot post**
+- **Ideas:** add ideas to the queue, remove them, or build one now. Ideas are stored as GitHub issues labeled `idea`; the daily run takes the oldest first, then any in [ideas.md](ideas.md)
+- **Activity:** every automation run with its status and duration
+- **How it works:** the pipeline in six steps
 
 Viewing works for anyone. Changing things needs a fine-grained GitHub token, which you paste once under **Connect GitHub**. Give it access to this repo only, with *Issues: read and write* and *Actions: read and write*. It's stored only in your browser. App previews run sandboxed, so they can't read the token.
 
