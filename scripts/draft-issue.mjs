@@ -10,6 +10,10 @@ let errors = [];
 try {
   errors = JSON.parse(fs.readFileSync(path.join(OUT, "page-errors.json"), "utf8"));
 } catch {}
+let unmatched = [];
+try {
+  unmatched = JSON.parse(fs.readFileSync(path.join(OUT, "post-check.json"), "utf8"));
+} catch {}
 
 const intent = `https://x.com/intent/post?text=${encodeURIComponent(last.post)}&url=${encodeURIComponent(last.url)}`;
 const image = `https://github.com/${repo}/blob/${sha}/${last.dir}/og.png?raw=true`;
@@ -33,7 +37,7 @@ ${last.post}
 \`\`\`
 
 The link is added automatically, and X shows the screenshot as a preview card.
-${errors.length ? `\n> [!WARNING]\n> The page threw ${errors.length} JavaScript error(s) while loading. Open it and check before posting:\n> ${errors.map((e) => `\`${e.slice(0, 200)}\``).join("\n> ")}\n` : ""}
+${unmatched.length ? `\n> [!WARNING]\n> **Check the numbers.** These numbers in the post don't appear on the page: ${unmatched.map((n) => `\`${n.trim()}\``).join(", ")}. Fix the text before posting.\n` : ""}${errors.length ? `\n> [!WARNING]\n> The page threw ${errors.length} JavaScript error(s) while loading. Open it and check before posting:\n> ${errors.map((e) => `\`${e.slice(0, 200)}\``).join("\n> ")}\n` : ""}
 ### Approve
 - **Easiest:** open the [Studio](${new URL("../studio/", last.url).href}) to preview the post, edit it, and post it.
 - **Post it yourself (free):** [open X with this post ready](${intent})

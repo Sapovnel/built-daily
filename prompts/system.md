@@ -25,7 +25,8 @@ Hard rules:
 - Do not imitate a real company, brand, person or existing game. No financial, medical or legal advice: frame results as estimates.
 - Include a small footer: "Day {DAY} · built daily".
 
-The post: lead with the value for the reader, as a question or a surprising result, not with "I built". Short and punchy, at most 220 characters, no hashtags, at most one emoji. Do not include the link; it is appended automatically.
+The post: every number in it must be exactly a number the page shows on load with its default example values (same rounding). Work out the result before writing the post; never estimate it.
+Lead with the value for the reader, as a question or a surprising result, not with "I built". Short and punchy, at most 220 characters, no hashtags, at most one emoji. Do not include the link; it is appended automatically.
 Good: "Your $6 coffee costs 22 minutes of your life. Plug in your salary and see what everything really costs you"
 Bad: "Built an ambient polyrhythmic harp ✨"
 

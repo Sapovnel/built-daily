@@ -127,6 +127,7 @@
   .counter .over { color: var(--danger); font-weight: 700; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
   .hint { font-size: 13px; color: var(--ink-3); margin: 10px 0 0; }
+  .warn { background: var(--warn-bg); color: #713f12; border-radius: 9px; padding: 10px 12px; margin: 0 0 12px; font-size: 13px; }
 
   .empty { padding: 60px 24px; text-align: center; color: var(--ink-2); grid-column: 1 / -1; }
 
@@ -327,6 +328,7 @@
     renderList();
     renderMain();
   }
+  const dirty0 = (b, original) => b.folder in drafts && drafts[b.folder].trim() !== original.trim();
   const issueOf = (b) => issues.get(`docs/${b.folder}`);
 
   // ---------- list ----------
@@ -356,6 +358,7 @@
     const st = status(issue);
     const url = pageUrl(b);
     const original = issue ? postFromBody(issue.body || "") : "";
+    const numWarn = issue && (issue.body || "").match(/These numbers in the post don't appear on the page: ([^\n]*?)\. Fix/);
 
     // --- left: info + app preview ---
     const frameWrap = el("div", { class: "frame-wrap" });
@@ -416,6 +419,7 @@
         el("div", { class: "card-head" }, el("h3", {}, "Post text")),
         el("div", { class: "card-body" },
           issue ? null : el("p", { class: "hint", style: "margin:0 0 10px" }, "This build has no draft issue, so edits can't be saved. You can still post it."),
+          numWarn && !dirty0(b, original) ? el("p", { class: "warn" }, `Check the numbers: ${numWarn[1].replace(/`/g, "")} in the post don't appear on the page.`) : null,
           ta, counter,
           el("div", { class: "actions" }, postBtn, saveBtn, st.key === "draft" ? botBtn : null, st.key === "draft" || st.key === "approved" ? skipBtn : null),
           el("p", { class: "hint" }, "“Post on X” opens X with your text ready. Press Post there, then come back and mark it as posted."))),
