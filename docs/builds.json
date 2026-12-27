@@ -8,5 +8,15 @@
     "tagline": "See how much of your mortgage payment goes to interest and how an extra $100/mo shaves years off your debt.",
     "idea": null,
     "use": "Enter your loan amount, rate and term to see how much of each payment goes to interest, and how much an extra monthly payment saves."
+  },
+  {
+    "day": 2,
+    "date": "2026-12-27",
+    "folder": "2026-12-27-real-hourly-wage-calculator",
+    "kind": "tool",
+    "use": "Calculate your real take-home hourly wage after taxes, commute, and work expenses, and see how many hours of your life any purchase actually costs.",
+    "title": "True Hourly Wage & Life-Hours Cost Calculator",
+    "tagline": "Discover your true hourly earnings after commute and taxes, and what purchases cost in life-hours.",
+    "idea": null
   }
 ]

@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>True Hourly Wage &amp; Purchase Cost Calculator</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --card-border: #e2e8f0;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+    --accent: #0284c7;
+    --accent-hover: #0369a1;
+    --accent-light: #e0f2fe;
+    --danger: #e11d48;
+    --danger-light: #ffe4e6;
+    --success: #059669;
+    --success-light: #d1fae5;
+    --border-radius: 12px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    line-height: 1.5;
+    padding: 24px 16px 48px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+
+  header {
+    text-align: left;
+    padding: 4px 0 8px;
+  }
+
+  h1 {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    margin-bottom: 6px;
+  }
+
+  .subtitle {
+    font-size: 15px;
+    color: var(--text-secondary);
+    line-height: 1.45;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: var(--border-radius);
+    padding: 22px 20px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  }
+
+  .section-label {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  @media (max-width: 540px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .label-sub {
+    font-size: 12px;
+    font-weight: normal;
+    color: var(--text-muted);
+  }
+
+  .input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .prefix, .suffix {
+    position: absolute;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+
+  .prefix { left: 12px; }
+  .suffix { right: 12px; }
+
+  input[type="number"] {
+    width: 100%;
+    height: 42px;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text-primary);
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 0 12px;
+    outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s;
+    -moz-appearance: textfield;
+  }
+
+  input[type="number"]::-webkit-outer-spin-button,
+  input[type="number"]::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
+  input.has-prefix { padding-left: 28px; }
+  input.has-suffix { padding-right: 36px; }
+
+  input[type="number"]:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .chip {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    padding: 3px 10px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .chip:hover {
+    background: #e2e8f0;
+    color: var(--text-primary);
+  }
+
+  /* Wage Results Comparison Hero */
+  .comparison-banner {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+
+  .wage-col {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .wage-col.stated {
+    background: #ffffff;
+    border-right: 1px solid #e2e8f0;
+  }
+
+  .wage-col.real {
+    background: var(--accent-light);
+  }
+
+  .wage-col-title {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+  }
+
+  .wage-col.real .wage-col-title {
+    color: #0369a1;
+  }
+
+  .wage-amount {
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+
+  .wage-col.stated .wage-amount {
+    color: #475569;
+  }
+
+  .wage-col.real .wage-amount {
+    color: #0c4a6e;
+  }
+
+  .wage-delta {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--danger);
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  /* Breakdown bar */
+  .waterfall {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .waterfall-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    padding: 6px 0;
+    border-bottom: 1px dashed #e2e8f0;
+  }
+
+  .waterfall-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .waterfall-label {
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .waterfall-val {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .val-deduct { color: var(--danger); }
+  .val-add { color: #d97706; }
+  .val-final { color: #0284c7; font-weight: 700; }
+
+  /* Purchase Section */
+  .purchase-card {
+    border-left: 4px solid var(--accent);
+  }
+
+  .cost-result-hero {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 18px;
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .cost-big-text {
+    font-size: 15px;
+    color: var(--text-secondary);
+  }
+
+  .cost-highlight {
+    font-size: 28px;
+    font-weight: 800;
+    color: var(--text-primary);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    margin: 4px 0;
+  }
+
+  .cost-highlight span {
+    color: var(--accent);
+  }
+
+  .work-bar-container {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 4px;
+  }
+
+  .work-bar-bg {
+    height: 10px;
+    background: #e2e8f0;
+    border-radius: 5px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .work-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 5px;
+    transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .work-bar-markers {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .verdict-box {
+    font-size: 13px;
+    color: var(--text-secondary);
+    background: #ffffff;
+    border-radius: 6px;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    line-height: 1.45;
+  }
+
+  .verdict-box strong {
+    color: var(--text-primary);
+  }
+
+  /* Preset buttons */
+  .item-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .item-preset-btn {
+    font-size: 12px;
+    font-weight: 500;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    color: var(--text-secondary);
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .item-preset-btn:hover {
+    background: #e2e8f0;
+    color: var(--text-primary);
+  }
+
+  .item-preset-btn.active {
+    background: var(--accent-light);
+    border-color: #7dd3fc;
+    color: #0369a1;
+    font-weight: 600;
+  }
+
+  footer {
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+    padding-top: 8px;
+  }
+
+  .formula-note {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 14px;
+    line-height: 1.45;
+  }
+</style>
+
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="True Hourly Wage &amp; Life-Hours Cost Calculator">
+<meta property="og:description" content="Discover your true hourly earnings after commute and taxes, and what purchases cost in life-hours.">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-27-real-hourly-wage-calculator/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-27-real-hourly-wage-calculator/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="True Hourly Wage &amp; Life-Hours Cost Calculator">
+<meta name="twitter:description" content="Discover your true hourly earnings after commute and taxes, and what purchases cost in life-hours.">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-27-real-hourly-wage-calculator/og.png">
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>How much of your life does that cost?</h1>
+    <p class="subtitle">Most people calculate wage as Salary ÷ 2,080 hrs. But after taxes, unpaid commute, and work costs, your real hourly rate is far lower.</p>
+  </header>
+
+  <!-- Step 1: Work & Income Details -->
+  <div class="card">
+    <div class="section-label">1. Your Real Earnings &amp; Time</div>
+    
+    <div class="grid">
+      <!-- Salary -->
+      <div class="field">
+        <label for="grossSalary">Annual Gross Salary <span class="label-sub">before tax</span></label>
+        <div class="input-wrap">
+          <span class="prefix">$</span>
+          <input type="number" id="grossSalary" class="has-prefix" value="85000" min="5000" step="1000">
+        </div>
+        <div class="chips">
+          <button class="chip" type="button" onclick="setSalary(50000)">$50k</button>
+          <button class="chip" type="button" onclick="setSalary(85000)">$85k</button>
+          <button class="chip" type="button" onclick="setSalary(120000)">$120k</button>
+          <button class="chip" type="button" onclick="setSalary(160000)">$160k</button>
+        </div>
+      </div>
+
+      <!-- Tax Rate -->
+      <div class="field">
+        <label for="taxRate">Effective Tax Rate <span class="label-sub">Fed + State + FICA</span></label>
+        <div class="input-wrap">
+          <input type="number" id="taxRate" class="has-suffix" value="25" min="0" max="60" step="1">
+          <span class="suffix">%</span>
+        </div>
+        <div class="chips">
+          <button class="chip" type="button" onclick="setTax(18)">18% (Low)</button>
+          <button class="chip" type="button" onclick="setTax(25)">25% (Avg)</button>
+          <button class="chip" type="button" onclick="setTax(33)">33% (High)</button>
+        </div>
+      </div>
+
+      <!-- Commute -->
+      <div class="field">
+        <label for="commuteMins">Daily Commute <span class="label-sub">round trip</span></label>
+        <div class="input-wrap">
+          <input type="number" id="commuteMins" class="has-suffix" value="50" min="0" max="300" step="5">
+          <span class="suffix">min</span>
+        </div>
+        <div class="chips">
+          <button class="chip" type="button" onclick="setCommute(0)">0 (Remote)</button>
+          <button class="chip" type="button" onclick="setCommute(40)">40m</button>
+          <button class="chip" type="button" onclick="setCommute(75)">75m</button>
+        </div>
+      </div>
+
+      <!-- Monthly Work Expenses -->
+      <div class="field">
+        <label for="workExpenses">Work Costs / Mo <span class="label-sub">gas, transit, gear, meals</span></label>
+        <div class="input-wrap">
+          <span class="prefix">$</span>
+          <input type="number" id="workExpenses" class="has-prefix" value="250" min="0" max="3000" step="25">
+        </div>
+        <div class="chips">
+          <button class="chip" type="button" onclick="setExpenses(50)">$50</button>
+          <button class="chip" type="button" onclick="setExpenses(250)">$250</button>
+          <button class="chip" type="button" onclick="setExpenses(500)">$500</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Wage Comparison Card -->
+    <div style="margin-top: 20px;">
+      <div class="comparison-banner">
+        <div class="wage-col stated">
+          <span class="wage-col-title">Nominal Hourly</span>
+          <span class="wage-amount" id="statedWage">$40.87</span>
+          <span class="label-sub">Gross ÷ 2,080 hrs</span>
+        </div>
+        <div class="wage-col real">
+          <span class="wage-col-title">Real Hourly Wage</span>
+          <span class="wage-amount" id="realWage">$26.96</span>
+          <span class="wage-delta" id="wageDrop">-34.0% real purchasing power</span>
+        </div>
+      </div>
+
+      <div class="waterfall">
+        <div class="waterfall-row">
+          <span class="waterfall-label">Net annual take-home after tax:</span>
+          <span class="waterfall-val" id="netIncomeDisplay">$63,750</span>
+        </div>
+        <div class="waterfall-row">
+          <span class="waterfall-label">Minus annual work costs (transit, fuel, meals):</span>
+          <span class="waterfall-val val-deduct" id="annualCostsDisplay">-$3,000</span>
+        </div>
+        <div class="waterfall-row">
+          <span class="waterfall-label">True annual work commitment:</span>
+          <span class="waterfall-val" id="totalHoursDisplay">2,288 hrs (208 hrs commuting)</span>
+        </div>
+        <div class="waterfall-row">
+          <span class="waterfall-label" style="font-weight: 600; color: var(--text-primary);">Your real time-value rate:</span>
+          <span class="waterfall-val val-final" id="finalRateDisplay">$26.55 / hour in your pocket</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Step 2: The Purchase Test -->
+  <div class="card purchase-card">
+    <div class="section-label">2. Test a Purchase</div>
+    
+    <div class="field">
+      <label for="itemPrice">Price of item or purchase</label>
+      <div class="input-wrap">
+        <span class="prefix">$</span>
+        <input type="number" id="itemPrice" class="has-prefix" value="1200" min="1" step="10">
+      </div>
+      <div class="item-presets" id="presetButtons">
+        <button class="item-preset-btn" type="button" onclick="setPreset('Nice Dinner', 60)">Nice Dinner ($60)</button>
+        <button class="item-preset-btn" type="button" onclick="setPreset('Sneakers', 160)">Sneakers ($160)</button>
+        <button class="item-preset-btn" type="button" onclick="setPreset('Weekend Getaway', 650)">Weekend Trip ($650)</button>
+        <button class="item-preset-btn active" type="button" onclick="setPreset('Smartphone', 1200)">Smartphone ($1,200)</button>
+        <button class="item-preset-btn" type="button" onclick="setPreset('Used Car Downpmt', 4500)">Car Downpmt ($4,500)</button>
+      </div>
+    </div>
+
+    <!-- Output Box -->
+    <div class="cost-result-hero">
+      <div class="cost-big-text" id="costLabel">Buying this requires:</div>
+      <div class="cost-highlight" id="hoursCost">45 hrs 12 mins</div>
+      
+      <!-- Visual representation -->
+      <div class="work-bar-container">
+        <div class="work-bar-bg">
+          <div class="work-bar-fill" id="workBarFill" style="width: 56%;"></div>
+        </div>
+        <div class="work-bar-markers">
+          <span>0 hrs</span>
+          <span>1 working week (40h)</span>
+          <span>2+ weeks</span>
+        </div>
+      </div>
+
+      <div class="verdict-box" id="verdictText">
+        At your real hourly rate of <strong>$26.55/hr</strong>, this purchase equals <strong>1.1 full weeks</strong> of dedicated labor and commuting. If you thought it was only 29 hours based on your salary, that is <strong>16 extra hours</strong> unaccounted for.
+      </div>
+    </div>
+
+    <div class="formula-note">
+      <strong>How this is calculated:</strong> Nominal wage divides gross salary by 2,080 standard hours (52 wks × 40h). Your real wage subtracts taxes and mandatory work costs from take-home pay, then divides by total hours invested (paid hours + annual round-trip commute across ~250 workdays).
+    </div>
+  </div>
+
+  <footer>
+    Day 2 · built daily
+  </footer>
+</div>
+
+<script>
+  const elGross = document.getElementById('grossSalary');
+  const elTax = document.getElementById('taxRate');
+  const elCommute = document.getElementById('commuteMins');
+  const elExpenses = document.getElementById('workExpenses');
+  const elItemPrice = document.getElementById('itemPrice');
+
+  const elStatedWage = document.getElementById('statedWage');
+  const elRealWage = document.getElementById('realWage');
+  const elWageDrop = document.getElementById('wageDrop');
+  const elNetIncomeDisplay = document.getElementById('netIncomeDisplay');
+  const elAnnualCostsDisplay = document.getElementById('annualCostsDisplay');
+  const elTotalHoursDisplay = document.getElementById('totalHoursDisplay');
+  const elFinalRateDisplay = document.getElementById('finalRateDisplay');
+  const elHoursCost = document.getElementById('hoursCost');
+  const elWorkBarFill = document.getElementById('workBarFill');
+  const elVerdictText = document.getElementById('verdictText');
+  const elCostLabel = document.getElementById('costLabel');
+
+  function calculate() {
+    const gross = Math.max(100, parseFloat(elGross.value) || 0);
+    const taxRate = Math.min(90, Math.max(0, parseFloat(elTax.value) || 0)) / 100;
+    const commuteMins = Math.max(0, parseFloat(elCommute.value) || 0);
+    const workExpMonthly = Math.max(0, parseFloat(elExpenses.value) || 0);
+    const price = Math.max(1, parseFloat(elItemPrice.value) || 0);
+
+    // Stated baseline: 40 hrs/wk * 52 wks = 2,080 hrs
+    const nominalHours = 2080;
+    const nominalRate = gross / nominalHours;
+
+    // Real net income
+    const netTakeHome = gross * (1 - taxRate);
+    const annualWorkCosts = workExpMonthly * 12;
+    const disposableWorkEarnings = Math.max(1, netTakeHome - annualWorkCosts);
+
+    // Real hours: 250 work days assumed in a typical year
+    const workDays = 250;
+    const baseWorkHours = 2000; // 250 days * 8 hrs
+    const annualCommuteHours = (commuteMins * workDays) / 60;
+    const totalCommittedHours = baseWorkHours + annualCommuteHours;
+
+    const realHourlyWage = disposableWorkEarnings / totalCommittedHours;
+    const dropPct = ((nominalRate - realHourlyWage) / nominalRate) * 100;
+
+    // Purchase life cost
+    const costInHours = price / realHourlyWage;
+    const costInNominalHours = price / nominalRate;
+
+    // Formatting
+    elStatedWage.textContent = '$' + nominalRate.toFixed(2);
+    elRealWage.textContent = '$' + realHourlyWage.toFixed(2);
+    elWageDrop.textContent = '-' + dropPct.toFixed(1) + '% real take-home value';
+
+    elNetIncomeDisplay.textContent = '$' + Math.round(netTakeHome).toLocaleString();
+    elAnnualCostsDisplay.textContent = '-$' + Math.round(annualWorkCosts).toLocaleString();
+    
+    if (annualCommuteHours > 0) {
+      elTotalHoursDisplay.textContent = Math.round(totalCommittedHours).toLocaleString() + ' hrs (' + Math.round(annualCommuteHours) + ' hrs commuting)';
+    } else {
+      elTotalHoursDisplay.textContent = Math.round(totalCommittedHours).toLocaleString() + ' hrs (Remote / no commute)';
+    }
+
+    elFinalRateDisplay.textContent = '$' + realHourlyWage.toFixed(2) + ' / hour in your pocket';
+
+    // Format hours & minutes
+    const wholeHours = Math.floor(costInHours);
+    const mins = Math.round((costInHours - wholeHours) * 60);
+
+    if (wholeHours === 0) {
+      elHoursCost.textContent = mins + ' minutes of your life';
+    } else if (mins === 0) {
+      elHoursCost.textContent = wholeHours + ' hours of your life';
+    } else {
+      elHoursCost.textContent = wholeHours + ' hrs ' + mins + ' mins of your life';
+    }
+
+    // Work progress bar: 80 hours (2 work weeks) = 100%
+    const barPct = Math.min(100, Math.max(3, (costInHours / 80) * 100));
+    elWorkBarFill.style.width = barPct + '%';
+
+    // Verdict explanation
+    const weeksOfWork = (costInHours / 40).toFixed(1);
+    const gapHours = Math.round(costInHours - costInNominalHours);
+
+    let weeksMsg = '';
+    if (costInHours >= 40) {
+      weeksMsg = ' equals <strong>' + weeksOfWork + ' full working weeks</strong>';
+    } else if (costInHours >= 8) {
+      const days = (costInHours / 8).toFixed(1);
+      weeksMsg = ' equals <strong>' + days + ' full workdays</strong>';
+    } else {
+      weeksMsg = ' equals <strong>' + costInHours.toFixed(1) + ' hours</strong> of labor';
+    }
+
+    elVerdictText.innerHTML = 'At your real rate of <strong>$' + realHourlyWage.toFixed(2) + '/hr</strong>, a $' + Math.round(price).toLocaleString() + ' purchase' + weeksMsg + '. On naive gross salary it looked like ' + costInNominalHours.toFixed(1) + ' hours—hiding <strong>' + Math.max(1, gapHours) + ' additional hours</strong> of your life.';
+  }
+
+  // Preset helpers
+  function setSalary(val) {
+    elGross.value = val;
+    calculate();
+  }
+
+  function setTax(val) {
+    elTax.value = val;
+    calculate();
+  }
+
+  function setCommute(val) {
+    elCommute.value = val;
+    calculate();
+  }
+
+  function setExpenses(val) {
+    elExpenses.value = val;
+    calculate();
+  }
+
+  function setPreset(name, price) {
+    elItemPrice.value = price;
+    const btns = document.querySelectorAll('.item-preset-btn');
+    btns.forEach(b => b.classList.remove('active'));
+    if (event && event.currentTarget) {
+      event.currentTarget.classList.add('active');
+    }
+    elCostLabel.textContent = 'Buying ' + name + ' ($' + price + ') requires:';
+    calculate();
+  }
+
+  [elGross, elTax, elCommute, elExpenses, elItemPrice].forEach(input => {
+    input.addEventListener('input', () => {
+      document.querySelectorAll('.item-preset-btn').forEach(b => b.classList.remove('active'));
+      elCostLabel.textContent = 'Buying this requires:';
+      calculate();
+    });
+  });
+
+  calculate();
+</script>
+
+</body>
+</html>
