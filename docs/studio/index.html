@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://avatars.githubusercontent.com; connect-src 'self' https://api.github.com; frame-src 'self'; form-action 'none'">
+<title>Studio · Built daily</title>
+<style>
+  :root {
+    --bg: #f4f4f1;
+    --panel: #ffffff;
+    --ink: #17181b;
+    --ink-2: #4a4d55;
+    --ink-3: #6b6f78;
+    --line: #e3e2dc;
+    --accent: #1d4ed8;
+    --accent-ink: #ffffff;
+    --ok: #15803d;
+    --ok-bg: #e7f5ec;
+    --warn: #a16207;
+    --warn-bg: #fdf4dc;
+    --muted-bg: #eeeeea;
+    --danger: #b91c1c;
+    --radius: 12px;
+    --shadow: 0 1px 2px rgba(20, 20, 20, .06), 0 4px 16px rgba(20, 20, 20, .05);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+  }
+  button, input, textarea { font: inherit; color: inherit; }
+  a { color: var(--accent); }
+
+  /* ---------- top bar ---------- */
+  .top {
+    height: 56px; display: flex; align-items: center; gap: 12px;
+    padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 5;
+  }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+  .brand span { color: var(--ink-3); font-weight: 500; }
+  .spacer { flex: 1; }
+  .run-status { font-size: 13px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--panel); cursor: pointer; font-weight: 600; font-size: 13px; white-space: nowrap;
+    text-decoration: none; color: var(--ink);
+  }
+  .btn:hover { background: #f7f7f4; }
+  .btn:disabled, .btn.disabled { opacity: .5; cursor: not-allowed; }
+  .btn.disabled { pointer-events: none; }
+  .btn.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .btn.primary:hover { background: #2b2d33; }
+  .btn.blue { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  .btn.blue:hover { background: #1e40af; }
+  .btn.ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
+  .btn.ghost:hover { background: var(--muted-bg); }
+  .btn.danger { color: var(--danger); }
+
+  /* ---------- layout ---------- */
+  .layout { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 56px); }
+  .list { border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto; max-height: calc(100vh - 56px); position: sticky; top: 56px; }
+  .list h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-3); margin: 18px 18px 8px; }
+  .item {
+    display: block; width: 100%; text-align: left; border: 0; background: none; cursor: pointer;
+    padding: 12px 18px; border-left: 3px solid transparent;
+  }
+  .item:hover { background: #fafaf7; }
+  .item.active { background: #f1f4fd; border-left-color: var(--accent); }
+  .item .day { font-size: 12px; color: var(--ink-3); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .item .title { font-weight: 600; margin-top: 2px; }
+  .chip { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--muted-bg); color: var(--ink-2); }
+  .chip.draft { background: var(--warn-bg); color: var(--warn); }
+  .chip.posted { background: var(--ok-bg); color: var(--ok); }
+  .chip.approved { background: #e5ecfd; color: #1e40af; }
+
+  .main { padding: 24px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); gap: 24px; align-content: start; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .card-head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .card-head h3 { margin: 0; font-size: 14px; }
+  .card-body { padding: 16px; }
+
+  .meta-title { font-size: 22px; font-weight: 700; letter-spacing: -.015em; margin: 0 0 6px; }
+  .meta-use { color: var(--ink-2); margin: 0; }
+  .meta-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+
+  /* ---------- app preview ---------- */
+  .seg { display: inline-flex; background: var(--muted-bg); border-radius: 9px; padding: 3px; }
+  .seg button { border: 0; background: none; padding: 5px 12px; border-radius: 7px; cursor: pointer; font-weight: 600; font-size: 13px; color: var(--ink-2); }
+  .seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+  .stage { background: #e9e9e4; border-radius: 0 0 var(--radius) var(--radius); display: flex; justify-content: center; align-items: flex-start; padding: 20px; overflow: hidden; }
+  .frame-wrap { position: relative; overflow: hidden; background: #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+  .frame-wrap.phone { border-radius: 28px; border: 8px solid #1b1c1f; }
+  .frame-wrap iframe { border: 0; position: absolute; top: 0; left: 0; transform-origin: 0 0; background: #fff; }
+
+  /* ---------- post preview ---------- */
+  .post { padding: 16px; display: grid; grid-template-columns: 44px 1fr; gap: 12px; }
+  .avatar { width: 44px; height: 44px; border-radius: 50%; background: #c9cdd6; display: grid; place-items: center; font-weight: 700; color: #2b2d33; overflow: hidden; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .who { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+  .who b { font-size: 15px; }
+  .who span { color: var(--ink-3); }
+  .post-text { white-space: pre-wrap; word-wrap: break-word; font-size: 15px; margin: 4px 0 12px; }
+  .post-text .link { color: var(--accent); }
+  .linkcard { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: block; color: inherit; text-decoration: none; }
+  .linkcard img { display: block; width: 100%; aspect-ratio: 1200/630; object-fit: cover; background: var(--muted-bg); }
+  .linkcard .lc-body { padding: 10px 12px; }
+  .lc-domain { color: var(--ink-3); font-size: 13px; }
+  .lc-title { font-weight: 600; font-size: 14px; }
+
+  .editor textarea {
+    width: 100%; min-height: 120px; resize: vertical; padding: 12px; border: 1px solid var(--line);
+    border-radius: 10px; background: #fcfcfa; font-size: 15px; line-height: 1.45;
+  }
+  .editor textarea:focus { outline: 2px solid #bfd0f7; border-color: var(--accent); }
+  .counter { font-size: 13px; color: var(--ink-3); display: flex; justify-content: space-between; margin-top: 6px; }
+  .counter .over { color: var(--danger); font-weight: 700; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .hint { font-size: 13px; color: var(--ink-3); margin: 10px 0 0; }
+
+  .empty { padding: 60px 24px; text-align: center; color: var(--ink-2); grid-column: 1 / -1; }
+
+  /* ---------- dialogs & toast ---------- */
+  dialog { border: 0; border-radius: 14px; padding: 0; width: min(520px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(20, 20, 24, .45); }
+  .dlg { padding: 20px; }
+  .dlg h3 { margin: 0 0 6px; font-size: 18px; }
+  .dlg p, .dlg li { color: var(--ink-2); }
+  .dlg ol { padding-left: 20px; margin: 8px 0; }
+  .dlg label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  .dlg input, .dlg textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: #fcfcfa; }
+  .dlg textarea { min-height: 90px; resize: vertical; }
+  .dlg .actions { justify-content: flex-end; }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(20px); opacity: 0;
+    background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; font-weight: 600;
+    transition: .2s; pointer-events: none; z-index: 50; max-width: calc(100vw - 32px);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .toast.err { background: var(--danger); }
+
+  @media (max-width: 1100px) { .main { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; }
+    .list { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
+    .main { padding: 14px; }
+    .top { padding: 0 12px; }
+    .brand span { display: none; }
+    .top { gap: 8px; }
+    .top .btn { padding: 0 10px; }
+    #runText { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Studio <span>· Built daily</span></div>
+  <div class="spacer"></div>
+  <div class="run-status" id="runStatus" hidden><span class="dot"></span><span id="runText">Building…</span></div>
+  <button class="btn" id="connectBtn">Connect GitHub</button>
+  <button class="btn primary" id="newBtn">+ New build</button>
+</header>
+
+<div class="layout">
+  <nav class="list" id="list" aria-label="Builds"><h2>Builds</h2></nav>
+  <main class="main" id="main"><div class="empty">Loading…</div></main>
+</div>
+
+<dialog id="tokenDlg">
+  <form class="dlg" method="dialog" id="tokenForm">
+    <h3>Connect GitHub</h3>
+    <p>Viewing works without this. To save edits, skip drafts and start builds, paste a GitHub token that can only touch this repo:</p>
+    <ol>
+      <li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → new fine-grained token</a>.</li>
+      <li><b>Repository access:</b> Only select repositories → <b id="repoName">this repo</b>.</li>
+      <li><b>Permissions:</b> Issues → Read and write. Actions → Read and write. Nothing else.</li>
+      <li>Generate, copy, paste below.</li>
+    </ol>
+    <label for="tokenInput">Token</label>
+    <input id="tokenInput" type="password" autocomplete="off" placeholder="github_pat_…">
+    <label for="handleInput">Your X name and @handle (for the post preview)</label>
+    <input id="handleInput" placeholder="Eralda · @yourhandle">
+    <p class="hint">Saved only in this browser. Use "Disconnect" to remove it.</p>
+    <div class="actions">
+      <button class="btn danger" value="disconnect" id="disconnectBtn" type="submit">Disconnect</button>
+      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
+      <button class="btn primary" value="save" type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="newDlg">
+  <form class="dlg" method="dialog" id="newForm">
+    <h3>New build</h3>
+    <p>Describe what to build. Leave it empty to let the AI pick something useful. It takes about 3–10 minutes; this page updates by itself.</p>
+    <label for="ideaInput">Idea</label>
+    <textarea id="ideaInput" placeholder="e.g. A calculator that shows how many hours of work a purchase costs you"></textarea>
+    <div class="actions">
+      <button class="btn ghost" value="cancel" type="submit">Cancel</button>
+      <button class="btn primary" value="go" type="submit">Build it</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  // ---------- repo + site from the URL (owner.github.io/repo/studio/) ----------
+  const params = new URLSearchParams(location.search);
+  let OWNER, REPO;
+  if (params.get("repo")) [OWNER, REPO] = params.get("repo").split("/");
+  else if (location.hostname.endsWith(".github.io")) {
+    OWNER = location.hostname.split(".")[0];
+    const seg = location.pathname.split("/").filter(Boolean)[0];
+    REPO = seg && seg !== "studio" ? seg : `${OWNER}.github.io`;
+  }
+  const SITE = new URL("../", location.href).href; // the docs/ root
+  const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
+  const URL_WEIGHT = 23, LIMIT = 280;
+
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, props = {}, ...kids) => {
+    const n = document.createElement(tag);
+    for (const [k, v] of Object.entries(props)) {
+      if (k === "class") n.className = v;
+      else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+      else if (v !== undefined && v !== null && v !== false) n.setAttribute(k, v === true ? "" : v);
+    }
+    for (const kid of kids.flat()) if (kid != null) n.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+    return n;
+  };
+
+  // ---------- state ----------
+  const store = {
+    get token() { return localStorage.getItem("studio.token") || ""; },
+    set token(v) { v ? localStorage.setItem("studio.token", v) : localStorage.removeItem("studio.token"); },
+    get handle() { return localStorage.getItem("studio.handle") || ""; },
+    set handle(v) { localStorage.setItem("studio.handle", v); },
+  };
+  let builds = [];
+  let issues = new Map(); // build-dir -> issue
+  let selected = null;
+  let device = "phone";
+  const drafts = {}; // unsaved post text per build, survives re-renders
+
+  // ---------- GitHub API ----------
+  async function gh(path, opts = {}) {
+    const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+    if (store.token) headers.Authorization = `Bearer ${store.token}`;
+    if (opts.body) headers["Content-Type"] = "application/json";
+    const res = await fetch(path.startsWith("http") ? path : API + path, { ...opts, headers, body: opts.body && JSON.stringify(opts.body) });
+    if (!res.ok) {
+      let msg = res.statusText;
+      try { msg = (await res.json()).message || msg; } catch {}
+      if (res.status === 401) msg = "Token not accepted. Reconnect GitHub.";
+      if (res.status === 403 || res.status === 404) msg += store.token ? " (check the token's repo and permissions)" : " (connect GitHub first)";
+      throw new Error(msg);
+    }
+    return res.status === 204 ? null : res.json();
+  }
+  const needToken = () => {
+    if (store.token) return false;
+    toast("Connect GitHub first to do that.", true);
+    openToken();
+    return true;
+  };
+
+  // ---------- issue body helpers ----------
+  const postFromBody = (b) => (b.match(/```text\r?\n([\s\S]*?)\r?\n```/) || [])[1] ?? "";
+  const dirFromBody = (b) => (b.match(/<!-- build-dir: (\S+) -->/) || [])[1];
+  const pageUrl = (b) => SITE + b.folder + "/";
+  const intentUrl = (text, url) => `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+  function bodyWithPost(body, text, url) {
+    return body
+      .replace(/```text\r?\n[\s\S]*?\r?\n```/, () => "```text\n" + text + "\n```")
+      .replace(/https:\/\/x\.com\/intent\/post\?[^)\s]+/, () => intentUrl(text, url));
+  }
+  function status(issue) {
+    if (!issue) return { key: "none", label: "No draft" };
+    const names = issue.labels.map((l) => l.name);
+    if (names.includes("posted")) return { key: "posted", label: "Posted" };
+    if (issue.state === "closed") return { key: "skipped", label: "Skipped" };
+    if (names.includes("approved")) return { key: "approved", label: "Approved" };
+    return { key: "draft", label: "Draft" };
+  }
+
+  // X counts most Latin text as 1, other scripts and emoji as 2, any link as 23.
+  function xLength(s) {
+    let n = 0;
+    for (const ch of s) {
+      const c = ch.codePointAt(0);
+      n += (c <= 4351 || (c >= 8192 && c <= 8205) || (c >= 8208 && c <= 8223) || (c >= 8242 && c <= 8247)) ? 1 : 2;
+    }
+    return n;
+  }
+
+  // ---------- data loading ----------
+  async function load() {
+    const res = await fetch(SITE + "builds.json", { cache: "no-store" });
+    builds = res.ok ? (await res.json()).slice().reverse() : [];
+    try {
+      const list = await gh("/issues?state=all&per_page=100&sort=created&direction=desc");
+      issues = new Map();
+      for (const i of list) {
+        if (i.pull_request) continue;
+        const dir = dirFromBody(i.body || "");
+        if (dir && !issues.has(dir)) issues.set(dir, i);
+      }
+    } catch (e) {
+      toast(`Couldn't load drafts: ${e.message}`, true);
+    }
+    if (!selected || !builds.find((b) => b.folder === selected)) {
+      const firstDraft = builds.find((b) => status(issueOf(b)).key === "draft");
+      selected = (firstDraft || builds[0] || {}).folder || null;
+    }
+    renderList();
+    renderMain();
+  }
+  const issueOf = (b) => issues.get(`docs/${b.folder}`);
+
+  // ---------- list ----------
+  function renderList() {
+    const list = $("#list");
+    list.replaceChildren(el("h2", {}, `Builds (${builds.length})`));
+    if (!builds.length) list.append(el("p", { class: "hint", style: "padding:0 18px" }, "Nothing built yet."));
+    for (const b of builds) {
+      const st = status(issueOf(b));
+      list.append(
+        el("button", { class: "item" + (b.folder === selected ? " active" : ""), onclick: () => { selected = b.folder; renderList(); renderMain(); } },
+          el("div", { class: "day" }, `Day ${b.day} · ${b.date}`, el("span", { class: `chip ${st.key}` }, st.label)),
+          el("div", { class: "title" }, b.title)),
+      );
+    }
+  }
+
+  // ---------- main ----------
+  function renderMain() {
+    const main = $("#main");
+    const b = builds.find((x) => x.folder === selected);
+    if (!b) {
+      main.replaceChildren(el("div", { class: "empty" }, "Nothing here yet. Click ", el("b", {}, "+ New build"), " to make the first one."));
+      return;
+    }
+    const issue = issueOf(b);
+    const st = status(issue);
+    const url = pageUrl(b);
+    const original = issue ? postFromBody(issue.body || "") : "";
+
+    // --- left: info + app preview ---
+    const frameWrap = el("div", { class: "frame-wrap" });
+    const iframe = el("iframe", { src: url, title: `${b.title} preview`, sandbox: "allow-scripts allow-forms", loading: "lazy" });
+    frameWrap.append(iframe);
+    const stage = el("div", { class: "stage" }, frameWrap);
+    const seg = el("div", { class: "seg", role: "group", "aria-label": "Preview size" },
+      ["phone", "desktop"].map((d) => el("button", { class: d === device ? "on" : "", type: "button", onclick: () => { device = d; renderMain(); } }, d === "phone" ? "Phone" : "Desktop")));
+
+    const left = el("section", {},
+      el("div", { class: "card", style: "margin-bottom:24px" },
+        el("div", { class: "card-body" },
+          el("div", { class: "meta-row" },
+            el("span", { class: `chip ${st.key}` }, st.label),
+            el("span", { class: "chip" }, b.kind === "learn" ? "Learn something" : b.kind === "tool" ? "Useful tool" : "Build"),
+            el("span", { class: "lc-domain" }, `Day ${b.day} · ${b.date}`)),
+          el("h1", { class: "meta-title" }, b.title),
+          el("p", { class: "meta-use" }, b.use || b.tagline),
+          b.idea ? el("p", { class: "hint" }, `Your idea: ${b.idea}`) : null)),
+      el("div", { class: "card" },
+        el("div", { class: "card-head" },
+          el("h3", {}, "The app"), el("div", { class: "spacer" }), seg,
+          el("a", { class: "btn ghost", href: url, target: "_blank", rel: "noopener" }, "Open ↗")),
+        stage));
+
+    // --- right: post editor + preview ---
+    const ta = el("textarea", { id: "postText", "aria-label": "Post text" });
+    ta.value = drafts[b.folder] ?? original ?? "";
+    const counter = el("div", { class: "counter" });
+    const previewText = el("div", { class: "post-text" });
+    const handle = store.handle || "Your name · @you";
+    const [name, at] = handle.includes("·") ? handle.split("·").map((s) => s.trim()) : [handle, ""];
+    const host = new URL(url).hostname;
+
+    const update = () => {
+      const t = ta.value.trim();
+      const total = xLength(t) + 1 + URL_WEIGHT;
+      counter.replaceChildren(
+        el("span", {}, "The link is added at the end automatically."),
+        el("span", { class: total > LIMIT ? "over" : "" }, `${total} / ${LIMIT}`));
+      previewText.replaceChildren(t, t ? "\n" : "", el("span", { class: "link" }, url.replace(/^https?:\/\//, "")));
+      dirty = t !== original.trim();
+      if (dirty) drafts[b.folder] = ta.value; else delete drafts[b.folder];
+      saveBtn.disabled = !issue || !dirty;
+      postBtn.href = intentUrl(t, url);
+      postBtn.classList.toggle("disabled", total > LIMIT);
+    };
+    let dirty = false;
+
+    const saveBtn = el("button", { class: "btn", type: "button", onclick: () => save(issue, b, ta.value.trim()) }, "Save text");
+    const postBtn = el("a", { class: "btn blue", target: "_blank", rel: "noopener", onclick: () => afterPostClick(issue) }, "Post on X ↗");
+    const skipBtn = el("button", { class: "btn ghost danger", type: "button", onclick: () => skip(issue) }, "Skip");
+    const botBtn = el("button", { class: "btn ghost", type: "button", title: "Needs X API secrets in the repo (see README)", onclick: () => approveBot(issue, b, ta.value.trim()) }, "Let the bot post");
+    ta.addEventListener("input", update);
+
+    const right = el("section", {},
+      el("div", { class: "card editor", style: "margin-bottom:24px" },
+        el("div", { class: "card-head" }, el("h3", {}, "Post text")),
+        el("div", { class: "card-body" },
+          issue ? null : el("p", { class: "hint", style: "margin:0 0 10px" }, "This build has no draft issue, so edits can't be saved. You can still post it."),
+          ta, counter,
+          el("div", { class: "actions" }, postBtn, saveBtn, st.key === "draft" ? botBtn : null, st.key === "draft" || st.key === "approved" ? skipBtn : null),
+          el("p", { class: "hint" }, "“Post on X” opens X with your text ready. Press Post there, then come back and mark it as posted."))),
+      el("div", { class: "card" },
+        el("div", { class: "card-head" }, el("h3", {}, "How it looks in the feed")),
+        el("article", { class: "post" },
+          el("div", { class: "avatar" }, OWNER ? el("img", { src: `https://avatars.githubusercontent.com/${OWNER}?s=88`, alt: "" }) : name[0]),
+          el("div", {},
+            el("div", { class: "who" }, el("b", {}, name), at ? el("span", {}, at) : null, el("span", {}, "· now")),
+            previewText,
+            el("a", { class: "linkcard", href: url, target: "_blank", rel: "noopener" },
+              el("img", { src: `${url}og.png?v=${b.date}`, alt: "Link preview image" }),
+              el("div", { class: "lc-body" }, el("div", { class: "lc-domain" }, host), el("div", { class: "lc-title" }, b.title)))))));
+
+    main.replaceChildren(left, right);
+    update();
+    fitFrame(stage, frameWrap, iframe);
+  }
+
+  // Scale the real-size page down so it fits the card.
+  function fitFrame(stage, wrap, iframe) {
+    const [w, h] = device === "phone" ? [390, 780] : [1280, 800];
+    const avail = stage.clientWidth - 40;
+    const maxH = device === "phone" ? Math.min(640, window.innerHeight - 220) : 9999;
+    const scale = Math.min(1, avail / w, maxH / h);
+    iframe.style.width = w + "px";
+    iframe.style.height = h + "px";
+    iframe.style.transform = `scale(${scale})`;
+    wrap.className = "frame-wrap" + (device === "phone" ? " phone" : "");
+    wrap.style.width = Math.round(w * scale) + "px";
+    wrap.style.height = Math.round(h * scale) + "px";
+  }
+  window.addEventListener("resize", () => {
+    const stage = document.querySelector(".stage");
+    if (stage) fitFrame(stage, stage.firstChild, stage.querySelector("iframe"));
+  });
+
+  // ---------- actions ----------
+  async function save(issue, b, text, quiet) {
+    if (!issue || needToken()) return false;
+    try {
+      const updated = await gh(`/issues/${issue.number}`, { method: "PATCH", body: { body: bodyWithPost(issue.body, text, pageUrl(b)) } });
+      issues.set(`docs/${b.folder}`, updated);
+      delete drafts[b.folder];
+      if (!quiet) { toast("Saved."); renderMain(); }
+      return true;
+    } catch (e) { toast(`Save failed: ${e.message}`, true); return false; }
+  }
+
+  function afterPostClick(issue) {
+    if (!issue || status(issue).key === "posted") return;
+    setTimeout(() => {
+      const bar = el("div", { class: "card", style: "grid-column:1/-1;padding:14px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap" },
+        el("b", {}, "Did you post it on X?"), el("div", { class: "spacer", style: "flex:1" }),
+        el("button", { class: "btn", type: "button", onclick: () => bar.remove() }, "Not yet"),
+        el("button", { class: "btn primary", type: "button", onclick: () => markPosted(issue) }, "Yes, mark as posted"));
+      $("#main").prepend(bar);
+    }, 800);
+  }
+
+  async function markPosted(issue) {
+    if (needToken()) return;
+    try {
+      await gh(`/issues/${issue.number}/labels`, { method: "POST", body: { labels: ["posted"] } });
+      await gh(`/issues/${issue.number}/labels/draft`, { method: "DELETE" }).catch(() => {});
+      await gh(`/issues/${issue.number}`, { method: "PATCH", body: { state: "closed", state_reason: "completed" } });
+      toast("Marked as posted.");
+      await load();
+    } catch (e) { toast(`Couldn't update: ${e.message}`, true); }
+  }
+
+  async function skip(issue) {
+    if (!issue || needToken()) return;
+    try {
+      await gh(`/issues/${issue.number}`, { method: "PATCH", body: { state: "closed", state_reason: "not_planned" } });
+      toast("Skipped.");
+      await load();
+    } catch (e) { toast(`Couldn't skip: ${e.message}`, true); }
+  }
+
+  async function approveBot(issue, b, text) {
+    if (!issue || needToken()) return;
+    if (text !== postFromBody(issue.body).trim() && !(await save(issue, b, text, true))) return;
+    try {
+      await gh(`/issues/${issue.number}/labels`, { method: "POST", body: { labels: ["approved"] } });
+      toast("Approved. The bot posts it in about a minute (needs X API secrets).");
+      setTimeout(load, 60000);
+      await load();
+    } catch (e) { toast(`Couldn't approve: ${e.message}`, true); }
+  }
+
+  // ---------- new build + run status ----------
+  let polling = null;
+  async function checkRuns() {
+    try {
+      const { workflow_runs: runs } = await gh("/actions/workflows/daily-build.yml/runs?per_page=1");
+      const r = runs[0];
+      const active = r && r.status !== "completed";
+      $("#runStatus").hidden = !active;
+      if (active) {
+        const mins = Math.max(0, Math.round((Date.now() - new Date(r.run_started_at || r.created_at)) / 60000));
+        $("#runText").textContent = `Building… ${mins} min`;
+        if (!polling) polling = setInterval(checkRuns, 20000);
+      } else if (polling) {
+        clearInterval(polling); polling = null;
+        if (r.conclusion === "success") { toast("New build is ready."); selected = null; }
+        else toast(`The build failed. Details: ${r.html_url}`, true);
+        setTimeout(load, 4000); // give Pages a moment to publish
+      }
+    } catch {}
+  }
+
+  $("#newBtn").addEventListener("click", () => { if (!needToken()) { $("#ideaInput").value = ""; $("#newDlg").showModal(); } });
+  $("#newDlg").addEventListener("close", async () => {
+    if ($("#newDlg").returnValue !== "go") return;
+    const idea = $("#ideaInput").value.trim();
+    try {
+      await gh("/actions/workflows/daily-build.yml/dispatches", { method: "POST", body: { ref: "main", inputs: idea ? { idea } : {} } });
+      toast("Build started. This page will update when it's ready.");
+      $("#runStatus").hidden = false; $("#runText").textContent = "Starting…";
+      setTimeout(checkRuns, 6000);
+      if (!polling) polling = setInterval(checkRuns, 20000);
+    } catch (e) { toast(`Couldn't start: ${e.message}`, true); }
+  });
+
+  // ---------- connect ----------
+  function openToken() {
+    $("#repoName").textContent = `${OWNER}/${REPO}`;
+    $("#tokenInput").value = store.token;
+    $("#handleInput").value = store.handle;
+    $("#disconnectBtn").hidden = !store.token;
+    $("#tokenDlg").showModal();
+  }
+  function renderConnect() { $("#connectBtn").textContent = store.token ? "GitHub connected" : "Connect GitHub"; }
+  $("#connectBtn").addEventListener("click", openToken);
+  $("#tokenDlg").addEventListener("close", async () => {
+    const v = $("#tokenDlg").returnValue;
+    if (v === "disconnect") { store.token = ""; toast("Disconnected."); }
+    if (v === "save") {
+      store.handle = $("#handleInput").value.trim();
+      const t = $("#tokenInput").value.trim();
+      if (t && t !== store.token) {
+        store.token = t;
+        try { await gh(""); toast("Connected."); } catch (e) { store.token = ""; toast(e.message, true); }
+      }
+    }
+    renderConnect();
+    load();
+  });
+
+  // ---------- toast ----------
+  let toastTimer;
+  function toast(msg, err) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.className = "toast show" + (err ? " err" : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (t.className = "toast" + (err ? " err" : "")), err ? 6000 : 3000);
+  }
+
+  if (!OWNER) { $("#main").replaceChildren(el("div", { class: "empty" }, "Open this page on GitHub Pages, or add ?repo=owner/name to the URL.")); return; }
+  renderConnect();
+  load();
+  checkRuns();
+})();
+</script>
+</body>
+</html>

@@ -6,6 +6,7 @@
     "kind": "tool",
     "title": "Mortgage Interest vs Equity Calculator",
     "tagline": "See how much of your mortgage payment goes to interest and how an extra $100/mo shaves years off your debt.",
-    "idea": null
+    "idea": null,
+    "use": "Enter your loan amount, rate and term to see how much of each payment goes to interest, and how much an extra monthly payment saves."
   }
 ]

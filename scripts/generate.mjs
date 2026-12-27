@@ -167,7 +167,7 @@ fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, "index.html"), injectHead(html, meta, pageUrl));
 fs.writeFileSync(path.join(dir, "post.txt"), meta.post.trim());
 
-manifest.push({ day, date: today(), folder, kind: meta.kind, title: meta.title, tagline: meta.tagline, idea: idea || null });
+manifest.push({ day, date: today(), folder, kind: meta.kind, use: meta.use, title: meta.title, tagline: meta.tagline, idea: idea || null });
 writeManifest(manifest);
 renderGallery(manifest);
 if (!DRY_RUN) queued?.markDone();

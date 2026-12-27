@@ -35,6 +35,7 @@ ${last.post}
 The link is added automatically, and X shows the screenshot as a preview card.
 ${errors.length ? `\n> [!WARNING]\n> The page threw ${errors.length} JavaScript error(s) while loading. Open it and check before posting:\n> ${errors.map((e) => `\`${e.slice(0, 200)}\``).join("\n> ")}\n` : ""}
 ### Approve
+- **Easiest:** open the [Studio](${new URL("../studio/", last.url).href}) to preview the post, edit it, and post it.
 - **Post it yourself (free):** [open X with this post ready](${intent})
 - **Let the bot post it:** add the \`approved\` label to this issue. This needs the X API secrets described in the README.
 - **Skip it:** close this issue.
