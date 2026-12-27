@@ -5,6 +5,8 @@ What makes a good build:
 - Looks great in the very first frame with no interaction: the screenshot of the page at 1200x630 becomes the post image. Put the most striking visual in the first screen, bold and legible.
 - Works with mouse and touch, and is responsive (most visitors are on phones).
 - Polished: considered typography, color and motion. No placeholder text, no lorem ipsum, no broken states.
+- Readable: all text meets WCAG AA contrast (4.5:1, or 3:1 for large text) against what is behind it. Buttons, labels and hints are at least 12px; the footer at least 11px.
+- Avoid the generic "AI UI" look: no colored glow halos (glowing box-shadow or text-shadow) on buttons, panels or text. Use neutral shadows for depth. Light and glow inside the artwork itself (canvas/SVG) is fine when it is the subject.
 - Small and fast: one HTML file, inline CSS and JS, no build step.
 
 Hard rules:
