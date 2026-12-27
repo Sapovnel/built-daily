@@ -74,7 +74,6 @@ main{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:
 .day{font-size:12px;opacity:.5;margin-top:6px}
 .tag{font-size:14px;opacity:.7}
 </style></head><body>
-${counterTag()}
 <header><h1>Built daily</h1><p>${list.length} things and counting. A new one every day.</p></header>
 <main>
 ${cards}
@@ -93,15 +92,10 @@ export function stripHead(html) {
     .replace(/\n?<meta (?:http-equiv="Content-Security-Policy"|property="og:[a-z]+"|name="twitter:[a-z]+")[^>]*>/gi, "");
 }
 
-// ---------- visitor counter (GoatCounter: free, no cookies) ----------
-export const COUNTER = process.env.GOATCOUNTER_CODE || "builtdaily";
-// Counts only real visits on the live site: not local runs, robot checks, or previews inside the Studio.
-export const counterTag = () => `<script>(function(){try{if(!/github\\.io$/.test(location.hostname)||window.self!==window.top||navigator.webdriver)return;var q=function(v){return encodeURIComponent(v||"")};new Image().src="https://${COUNTER}.goatcounter.com/count?p="+q(location.pathname)+"&t="+q(document.title)+"&r="+q(document.referrer)+"&rnd="+Math.random()}catch(e){}})()</script>`;
-
 export function injectHead(html, { title, tagline }, pageUrl) {
   const tags = `
 <!-- built-daily:head -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; img-src 'self' data: blob: https://${COUNTER}.goatcounter.com; connect-src 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
 <meta property="og:type" content="website">
 <meta property="og:title" content="${attr(title)}">
 <meta property="og:description" content="${attr(tagline)}">
@@ -111,7 +105,6 @@ export function injectHead(html, { title, tagline }, pageUrl) {
 <meta name="twitter:title" content="${attr(title)}">
 <meta name="twitter:description" content="${attr(tagline)}">
 <meta name="twitter:image" content="${pageUrl}og.png">
-${counterTag()}
 <!-- /built-daily:head -->
 `;
   return stripHead(html).replace(/<\/head>/i, `${tags}</head>`);
