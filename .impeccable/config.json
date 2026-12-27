@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "docs/studio/index.html"
+        ],
+        "createdAt": "2026-12-27T00:40:18.902Z",
+        "reason": "Claude triage: the dot shows only while a GitHub Actions build is actually running (polled every 20s, hidden otherwise, label shows elapsed minutes); animation already disabled under prefers-reduced-motion"
+      }
+    ]
+  }
+}
