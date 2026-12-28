@@ -1,0 +1,1 @@
+To test 1,000,000 items with 1% false positives, you don't need 40 MB. A Bloom filter does it in 1.14 MiB (1.20 MB) — and never gives a false 'no'. Here is how the math works and why databases rely on it:

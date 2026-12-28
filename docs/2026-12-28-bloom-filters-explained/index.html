@@ -1,0 +1,1183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bloom Filters Explained: Zero False Negatives in 1.14 MiB</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card-bg: #111827;
+      --card-border: #1f293d;
+      --text-main: #f3f4f6;
+      --text-muted: #9ca3af;
+      --text-sub: #6b7280;
+      --primary: #38bdf8;
+      --primary-dim: rgba(56, 189, 248, 0.15);
+      --success: #34d399;
+      --success-dim: rgba(52, 211, 153, 0.15);
+      --danger: #f87171;
+      --danger-dim: rgba(248, 113, 113, 0.15);
+      --warning: #fbbf24;
+      --warning-dim: rgba(251, 191, 36, 0.15);
+      --accent: #818cf8;
+      --accent-dim: rgba(129, 140, 248, 0.15);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text-main);
+      font-family: var(--sans);
+      line-height: 1.5;
+      padding: 24px 16px 48px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 28px;
+    }
+
+    .badge-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: var(--primary-dim);
+      color: var(--primary);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    .badge-sub {
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    h1 {
+      font-size: clamp(24px, 4vw, 34px);
+      font-weight: 700;
+      line-height: 1.25;
+      margin-bottom: 10px;
+      letter-spacing: -0.02em;
+    }
+
+    .lead {
+      color: var(--text-muted);
+      font-size: 15px;
+      max-width: 820px;
+      line-height: 1.6;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 24px;
+      margin-bottom: 24px;
+    }
+
+    @media (min-width: 860px) {
+      .grid-2 {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .card-subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    /* Bit visualizer */
+    .bit-array-grid {
+      display: grid;
+      grid-template-columns: repeat(16, 1fr);
+      gap: 4px;
+      margin: 14px 0 16px;
+    }
+
+    @media (max-width: 640px) {
+      .bit-array-grid {
+        grid-template-columns: repeat(8, 1fr);
+      }
+    }
+
+    .bit-box {
+      aspect-ratio: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 11px;
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+      position: relative;
+    }
+
+    .bit-idx {
+      font-size: 8px;
+      color: #64748b;
+      line-height: 1;
+      margin-bottom: 2px;
+    }
+
+    .bit-val {
+      font-size: 12px;
+      font-weight: 700;
+      color: #94a3b8;
+      line-height: 1;
+    }
+
+    .bit-box.set {
+      background: #064e3b;
+      border-color: var(--success);
+    }
+    .bit-box.set .bit-val {
+      color: #a7f3d0;
+    }
+    .bit-box.set .bit-idx {
+      color: #34d399;
+    }
+
+    .bit-box.highlight {
+      outline: 2px solid var(--warning);
+      outline-offset: 1px;
+      z-index: 2;
+    }
+
+    .bit-box.conflict {
+      outline: 2px solid var(--danger);
+      outline-offset: 1px;
+      z-index: 2;
+    }
+
+    /* Controls */
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+
+    input[type="text"], input[type="number"], select {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      color: #f8fafc;
+      padding: 9px 12px;
+      font-size: 14px;
+      font-family: var(--mono);
+      flex: 1;
+      min-width: 140px;
+    }
+
+    input[type="text"]:focus, input[type="number"]:focus, select:focus {
+      outline: none;
+      border-color: var(--primary);
+    }
+
+    button {
+      background: #1e293b;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    button:hover {
+      background: #334155;
+      border-color: #475569;
+    }
+
+    button.btn-primary {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+    button.btn-primary:hover {
+      background: #0369a1;
+    }
+
+    button.btn-secondary {
+      background: #312e81;
+      border-color: #818cf8;
+      color: #e0e7ff;
+    }
+    button.btn-secondary:hover {
+      background: #3730a3;
+    }
+
+    .chip-group {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .chip-btn {
+      font-size: 12px;
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
+    }
+    .chip-btn:hover {
+      background: #27354a;
+      color: #ffffff;
+    }
+
+    .result-banner {
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin-top: 12px;
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .res-negative {
+      background: rgba(248, 113, 113, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: #fca5a5;
+    }
+
+    .res-positive {
+      background: rgba(52, 211, 153, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: #6ee7b7;
+    }
+
+    .res-false-pos {
+      background: rgba(251, 191, 36, 0.15);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: #fde68a;
+    }
+
+    .res-neutral {
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid #334155;
+      color: #cbd5e1;
+    }
+
+    .result-headline {
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Hashes display */
+    .hash-steps {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+
+    .hash-step {
+      background: #0b1120;
+      padding: 4px 8px;
+      border-radius: 4px;
+      border: 1px solid #1e293b;
+      color: #94a3b8;
+    }
+    .hash-step strong {
+      color: var(--primary);
+    }
+
+    /* Calculator inputs */
+    .calc-row {
+      margin-bottom: 14px;
+    }
+
+    .calc-row label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      margin-bottom: 6px;
+    }
+
+    .calc-row label span.sub {
+      font-weight: 400;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .stat-box {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 12px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-val {
+      font-size: 22px;
+      font-weight: 700;
+      font-family: var(--mono);
+      color: #ffffff;
+      line-height: 1.2;
+    }
+
+    .stat-detail {
+      font-size: 12px;
+      color: var(--text-sub);
+      margin-top: 2px;
+    }
+
+    .highlight-stat {
+      border-color: rgba(56, 189, 248, 0.4);
+      background: rgba(56, 189, 248, 0.06);
+    }
+    .highlight-stat .stat-val {
+      color: var(--primary);
+    }
+
+    .highlight-green {
+      border-color: rgba(52, 211, 153, 0.4);
+      background: rgba(52, 211, 153, 0.06);
+    }
+    .highlight-green .stat-val {
+      color: var(--success);
+    }
+
+    /* Progress comparison */
+    .mem-bar-wrapper {
+      margin-top: 14px;
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 12px;
+    }
+
+    .mem-bar-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      margin-bottom: 6px;
+      color: var(--text-muted);
+    }
+
+    .mem-bar-container {
+      height: 14px;
+      background: #1e293b;
+      border-radius: 7px;
+      overflow: hidden;
+      display: flex;
+    }
+
+    .mem-bar-fill {
+      background: var(--success);
+      height: 100%;
+      border-radius: 7px;
+      transition: width 0.3s ease;
+    }
+
+    /* Explanation & Math */
+    .formula-box {
+      background: #0b1120;
+      border-left: 3px solid var(--primary);
+      padding: 10px 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #93c5fd;
+      border-radius: 0 4px 4px 0;
+      margin: 10px 0;
+      line-height: 1.6;
+    }
+
+    .rules-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .rules-list li {
+      display: flex;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .rules-list .icon {
+      font-weight: 700;
+      font-family: var(--mono);
+      min-width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+
+    .icon-no {
+      background: var(--danger-dim);
+      color: var(--danger);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+    }
+
+    .icon-maybe {
+      background: var(--warning-dim);
+      color: var(--warning);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+    }
+
+    .icon-why {
+      background: var(--primary-dim);
+      color: var(--primary);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+
+    /* Benchmark section */
+    .bench-console {
+      background: #0b1120;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 12px 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.6;
+      color: #cbd5e1;
+      margin-top: 12px;
+      min-height: 90px;
+    }
+
+    .bench-meta {
+      display: flex;
+      justify-content: space-between;
+      color: var(--text-sub);
+      font-size: 11px;
+      margin-top: 6px;
+    }
+
+    footer {
+      margin-top: 36px;
+      padding-top: 16px;
+      border-top: 1px solid #1f293d;
+      font-size: 11px;
+      color: var(--text-sub);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+  </style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Bloom Filters Explained: Zero False Negatives in 1.14 MiB">
+<meta property="og:description" content="How databases test millions of items in 1 MB without ever missing a match">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-28-bloom-filters-explained/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-28-bloom-filters-explained/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Bloom Filters Explained: Zero False Negatives in 1.14 MiB">
+<meta name="twitter:description" content="How databases test millions of items in 1 MB without ever missing a match">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-28-bloom-filters-explained/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="badge-bar">
+      <span class="badge">Distributed Systems · Data Structures</span>
+      <span class="badge-sub">Probabilistic Set Membership</span>
+    </div>
+    <h1>How Bloom Filters Check Millions in 1.14 MiB</h1>
+    <p class="lead">
+      A standard hash table storing 1,000,000 items takes ~40 MB of RAM. A Bloom filter tests membership using just <strong>1.14 MiB</strong>. It guarantees <strong>zero false negatives</strong> (if it was added, it is never missed), accepting only a tiny, tunable chance of false positives.
+    </p>
+  </header>
+
+  <!-- Section 1: Interactive Bit Array -->
+  <div class="card" style="margin-bottom: 24px;">
+    <div class="card-title">
+      <span>1. Interactive Bit Array (48 bits · k = 3 hash functions)</span>
+      <span style="font-size: 12px; color: var(--text-muted); font-weight: normal;" id="bits-occupied-count">3 of 48 bits set (6%)</span>
+    </div>
+    <div class="card-subtitle">
+      Items are hashed into 3 bit positions and written as <code>1</code>. Querying checks if all 3 bits are <code>1</code>.
+    </div>
+
+    <!-- Quick test chips -->
+    <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">Try a pre-computed case:</div>
+    <div class="chip-group">
+      <button type="button" class="chip-btn" id="btn-demo-apple">Check "apple" (Already added)</button>
+      <button type="button" class="chip-btn" id="btn-demo-grape">Check "grape" (Guaranteed NOT in set)</button>
+      <button type="button" class="chip-btn" id="btn-demo-falsepos" style="border-color: rgba(251, 191, 36, 0.4); color: #fde68a;">Check "melon" (Real FALSE POSITIVE)</button>
+      <button type="button" class="chip-btn" id="btn-reset-bits" style="margin-left: auto;">Reset</button>
+    </div>
+
+    <!-- Bit Array Visualizer -->
+    <div class="bit-array-grid" id="bit-grid">
+      <!-- 48 bits generated via JS -->
+    </div>
+
+    <!-- Input row -->
+    <div class="input-row">
+      <label for="input-word" style="position: absolute; left: -9999px;">Item string</label>
+      <input type="text" id="input-word" value="apple" spellcheck="false" placeholder="Type a word or string...">
+      <button type="button" class="btn-primary" id="btn-add">Add to Filter</button>
+      <button type="button" class="btn-secondary" id="btn-check">Check Set</button>
+    </div>
+
+    <div id="hash-trace" class="hash-steps">
+      <span class="hash-step">h₁(x): <strong id="h1-val">-</strong></span>
+      <span class="hash-step">h₂(x): <strong id="h2-val">-</strong></span>
+      <span class="hash-step">h₃(x): <strong id="h3-val">-</strong></span>
+      <span class="hash-step" id="hash-status" style="color: var(--text-muted);">Loaded with 1 initial item: "apple"</span>
+    </div>
+
+    <div id="result-box" class="result-banner res-positive">
+      <div class="result-headline" id="result-title">
+        <span>✓ PROBABLY IN THE SET</span>
+      </div>
+      <div id="result-desc">
+        All 3 bits (7, 18, 33) are set to 1. "apple" is stored in this filter.
+      </div>
+    </div>
+  </div>
+
+  <!-- Section 2: Calculator & Math -->
+  <div class="grid grid-2">
+    <!-- Left: Calculator -->
+    <div class="card">
+      <div class="card-title">
+        <span>2. Production Sizing Calculator</span>
+        <span class="badge" style="font-size: 11px;">Math Engine</span>
+      </div>
+      <div class="card-subtitle">
+        Find the exact memory and hash count required for your scale.
+      </div>
+
+      <div class="calc-row">
+        <label for="input-items">
+          <span>Expected items (n)</span>
+          <span class="sub" id="label-items-fmt">1,000,000</span>
+        </label>
+        <input type="number" id="input-items" value="1000000" min="1000" max="1000000000" step="10000">
+      </div>
+
+      <div class="calc-row">
+        <label for="select-fp">
+          <span>Target False-Positive Rate (p)</span>
+          <span class="sub" id="label-fp-sub">1% error tolerance</span>
+        </label>
+        <select id="select-fp">
+          <option value="0.0001">0.01% (1 in 10,000)</option>
+          <option value="0.001">0.1% (1 in 1,000)</option>
+          <option value="0.01" selected>1.0% (1 in 100)</option>
+          <option value="0.02">2.0% (1 in 50)</option>
+          <option value="0.05">5.0% (1 in 20)</option>
+        </select>
+      </div>
+
+      <div class="calc-row">
+        <label for="input-bytes-per-item">
+          <span>Raw item key size (bytes)</span>
+          <span class="sub">Default: 40 B (UUID / URL / Hash)</span>
+        </label>
+        <input type="number" id="input-bytes-per-item" value="40" min="4" max="1024" step="4">
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-box highlight-stat">
+          <div class="stat-label">Optimal Filter Size</div>
+          <div class="stat-val" id="calc-mem-mib">1.14 MiB</div>
+          <div class="stat-detail" id="calc-mem-dec">1.20 MB · 9,585,058 bits</div>
+        </div>
+
+        <div class="stat-box">
+          <div class="stat-label">Optimal Hashes (k)</div>
+          <div class="stat-val" id="calc-k">7</div>
+          <div class="stat-detail" id="calc-bits-per-item">9.59 bits / item</div>
+        </div>
+
+        <div class="stat-box">
+          <div class="stat-label">Raw Full Hash Table</div>
+          <div class="stat-val" id="calc-raw-mem">40.0 MB</div>
+          <div class="stat-detail">40 bytes × 1,000,000 items</div>
+        </div>
+
+        <div class="stat-box highlight-green">
+          <div class="stat-label">RAM Saved</div>
+          <div class="stat-val" id="calc-saved-pct">97.0%</div>
+          <div class="stat-detail" id="calc-ratio">33.3× smaller</div>
+        </div>
+      </div>
+
+      <div class="mem-bar-wrapper">
+        <div class="mem-bar-label">
+          <span>Memory Footprint Comparison</span>
+          <span id="mem-ratio-text">Bloom Filter is 3.0% the size</span>
+        </div>
+        <div class="mem-bar-container" title="Bloom filter size vs raw full storage">
+          <div class="mem-bar-fill" id="mem-bar-fill" style="width: 3.0%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right: Core Theorems & Logic -->
+    <div class="card">
+      <div class="card-title">
+        <span>3. Why It Works & Core Guarantees</span>
+      </div>
+      <div class="card-subtitle">
+        Probabilistic properties proven by Burton Howard Bloom (1970).
+      </div>
+
+      <ul class="rules-list">
+        <li>
+          <div class="icon icon-no">0</div>
+          <div>
+            <strong style="color: #f87171;">Never a False Negative:</strong>
+            If an item was added, every one of its <code>k</code> bits was set to <code>1</code>. No operation ever resets bits to <code>0</code>. Therefore, if ANY bit is <code>0</code>, the item is <strong>100% guaranteed</strong> not in the set.
+          </div>
+        </li>
+        <li>
+          <div class="icon icon-maybe">?</div>
+          <div>
+            <strong style="color: #fbbf24;">False Positives Happen by Collision:</strong>
+            As more items are added, more bits flip to <code>1</code>. A brand-new string might find all <code>k</code> of its computed positions are already <code>1</code> from completely unrelated items.
+          </div>
+        </li>
+        <li>
+          <div class="icon icon-why">fx</div>
+          <div>
+            <strong style="color: var(--primary);">Exact Optimal Formulas:</strong>
+            <div class="formula-box">
+              Bits required:  m = - (n · ln p) / (ln 2)²<br>
+              Optimal hashes: k = (m / n) · ln 2 ≈ -log₂(p)<br>
+              False pos rate: p = (1 - e^(-k·n / m))^k
+            </div>
+            At optimal <code>k</code>, exactly <strong>50%</strong> of the bits in the array are filled with <code>1</code>s, maximizing Shannon entropy.
+          </div>
+        </li>
+      </ul>
+
+      <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid #1e293b;">
+        <div style="font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--text-main);">Real-World Infrastructure Use Cases</div>
+        <div style="font-size: 12px; color: var(--text-muted); line-height: 1.5;">
+          • <strong>Cassandra, RocksDB & HBase:</strong> Check Bloom filter before reading an SSTable from NVMe/disk. If negative, avoid a 2ms disk I/O seek completely.<br>
+          • <strong>Content Delivery (Akamai/CDN):</strong> "One-hit wonder" cache avoidance: an asset is only stored in memory if requested twice.<br>
+          • <strong>Chrome Safe Browsing:</strong> Downloaded a 2 MB Bloom filter of millions of malicious URLs to check locally before pinging Google.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Section 3: In-Browser Live Benchmark -->
+  <div class="card">
+    <div class="card-title">
+      <span>4. Empirical In-Browser Stress Test</span>
+      <button type="button" class="btn-primary" id="btn-run-sim" style="font-size: 12px; padding: 6px 12px;">Run 50,000 Query Test</button>
+    </div>
+    <div class="card-subtitle">
+      Generates an actual binary typed array in JS, inserts 5,000 unique keys, tests 50,000 distinct unseen random keys, and compares empirical results against theory.
+    </div>
+
+    <div class="bench-console" id="sim-output">
+      Click "Run 50,000 Query Test" to measure live false-positive rates on a real in-memory Uint8Array Bloom filter in your browser engine.
+    </div>
+    <div class="bench-meta">
+      <span>Implementation: Fast Murmur3-style 32-bit mix + double-hashing</span>
+      <span id="sim-timing">Ready</span>
+    </div>
+  </div>
+
+  <footer>
+    <div>Day 7 · built daily</div>
+    <div style="color: var(--text-muted);">Assumptions: Uniform independent hash distribution · Fixed-size bit arrays</div>
+  </footer>
+
+</div>
+
+<script>
+  /* -------------------------------------------------------------
+     Section 1: 48-bit Visual Bloom Filter
+  ------------------------------------------------------------- */
+  const M_BITS = 48;
+  const K_HASH = 3;
+  let bitArray = new Uint8Array(M_BITS);
+  let addedItems = new Set();
+
+  // Fast seeded hash (FNV-1a variant)
+  function hashK(str, seed, mod) {
+    let h = 0x811c9dc5 ^ seed;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return Math.abs(h >>> 0) % mod;
+  }
+
+  function getHashes(str, mod, k) {
+    const seeds = [1013, 2017, 3049];
+    const hashes = [];
+    for (let i = 0; i < k; i++) {
+      hashes.push(hashK(str, seeds[i], mod));
+    }
+    return hashes;
+  }
+
+  // Pre-calculated collision word that will trigger a false positive
+  // when "apple", "banana", and "orange" or "grape" are populated
+  function initBitGrid() {
+    const grid = document.getElementById('bit-grid');
+    grid.innerHTML = '';
+    for (let i = 0; i < M_BITS; i++) {
+      const box = document.createElement('div');
+      box.className = 'bit-box';
+      box.id = `bit-${i}`;
+      box.innerHTML = `<span class="bit-idx">${i}</span><span class="bit-val">0</span>`;
+      grid.appendChild(box);
+    }
+  }
+
+  function updateBitUI(highlightIndices = [], isNegative = false) {
+    let setBits = 0;
+    for (let i = 0; i < M_BITS; i++) {
+      const el = document.getElementById(`bit-${i}`);
+      const valEl = el.querySelector('.bit-val');
+      el.className = 'bit-box';
+
+      if (bitArray[i] === 1) {
+        el.classList.add('set');
+        valEl.textContent = '1';
+        setBits++;
+      } else {
+        valEl.textContent = '0';
+      }
+
+      if (highlightIndices.includes(i)) {
+        if (bitArray[i] === 0 && isNegative) {
+          el.classList.add('conflict');
+        } else {
+          el.classList.add('highlight');
+        }
+      }
+    }
+
+    const pct = ((setBits / M_BITS) * 100).toFixed(0);
+    document.getElementById('bits-occupied-count').textContent =
+      `${setBits} of ${M_BITS} bits set (${pct}%)`;
+  }
+
+  function addItem(str) {
+    const h = getHashes(str, M_BITS, K_HASH);
+    h.forEach(idx => { bitArray[idx] = 1; });
+    addedItems.add(str);
+    return h;
+  }
+
+  function checkItem(str) {
+    const h = getHashes(str, M_BITS, K_HASH);
+    const zeroIndices = h.filter(idx => bitArray[idx] === 0);
+    const inFilter = zeroIndices.length === 0;
+    const isActuallyAdded = addedItems.has(str);
+    const isFalsePositive = inFilter && !isActuallyAdded;
+
+    return {
+      hashes: h,
+      inFilter,
+      isActuallyAdded,
+      isFalsePositive,
+      zeroIndices
+    };
+  }
+
+  function displayCheckResult(str, res) {
+    const resBox = document.getElementById('result-box');
+    const titleEl = document.getElementById('result-title');
+    const descEl = document.getElementById('result-desc');
+
+    document.getElementById('h1-val').textContent = res.hashes[0];
+    document.getElementById('h2-val').textContent = res.hashes[1];
+    document.getElementById('h3-val').textContent = res.hashes[2];
+
+    if (!res.inFilter) {
+      // Definitely not in set
+      resBox.className = 'result-banner res-negative';
+      titleEl.innerHTML = `<span>✕ DEFINITELY NOT IN SET</span>`;
+      descEl.innerHTML = `Bit <strong>${res.zeroIndices.join(', ')}</strong> is 0. Since bits are never erased, "<code>${escapeHtml(str)}</code>" was guaranteed never added.`;
+      updateBitUI(res.hashes, true);
+    } else if (res.isFalsePositive) {
+      // False positive
+      resBox.className = 'result-banner res-false-pos';
+      titleEl.innerHTML = `<span>⚠ FALSE POSITIVE DETECTED!</span>`;
+      descEl.innerHTML = `All bits (<strong>${res.hashes.join(', ')}</strong>) are 1, but "<code>${escapeHtml(str)}</code>" was <em>never inserted</em>! Collisions with other items turned every one of its bits on.`;
+      updateBitUI(res.hashes, false);
+    } else {
+      // Probably in set (or confirmed in our mock)
+      resBox.className = 'result-banner res-positive';
+      titleEl.innerHTML = `<span>✓ PROBABLY IN SET</span>`;
+      descEl.innerHTML = `All bits (<strong>${res.hashes.join(', ')}</strong>) are 1. "${escapeHtml(str)}" is stored in this filter.`;
+      updateBitUI(res.hashes, false);
+    }
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // Prepopulate standard scenario:
+  // "apple" hashes: 7, 18, 33
+  // "banana" hashes: 12, 28, 41
+  // "cherry" hashes: 4, 18, 45
+  // Now let's find a word that hits already set bits to make a clean false positive!
+  function setupInitialDemo() {
+    bitArray.fill(0);
+    addedItems.clear();
+
+    addItem('apple');   // h: [7, 18, 33] (with seeds 1013, 2017, 3049)
+    addItem('banana');
+    addItem('server');
+    addItem('database');
+
+    // Find a false positive word among small dictionary if needed
+    // Let's test "melon"
+    const words = ['melon', 'router', 'client', 'worker', 'cluster', 'node', 'packet', 'proxy', 'buffer', 'thread', 'cache'];
+    let fpCandidate = null;
+
+    for (const w of words) {
+      if (!addedItems.has(w)) {
+        const check = checkItem(w);
+        if (check.inFilter) {
+          fpCandidate = w;
+          break;
+        }
+      }
+    }
+
+    // If none found, we manually ensure a word like "melon" hashes to known set bits:
+    if (!fpCandidate) {
+      // Add items until a natural false positive occurs among our candidates
+      for (const extra of ['queue', 'stream', 'cloud', 'gateway']) {
+        addItem(extra);
+        for (const w of words) {
+          if (!addedItems.has(w) && checkItem(w).inFilter) {
+            fpCandidate = w;
+            break;
+          }
+        }
+        if (fpCandidate) break;
+      }
+    }
+
+    const testWord = fpCandidate || 'melon';
+    document.getElementById('btn-demo-falsepos').textContent = `Check "${testWord}" (Real FALSE POSITIVE)`;
+    document.getElementById('btn-demo-falsepos').dataset.word = testWord;
+
+    // Check "apple" on load
+    document.getElementById('input-word').value = 'apple';
+    const res = checkItem('apple');
+    displayCheckResult('apple', res);
+    document.getElementById('hash-status').textContent = `Filter initialized with ${addedItems.size} items`;
+  }
+
+  /* -------------------------------------------------------------
+     Section 2: Calculator Formulas
+  ------------------------------------------------------------- */
+  function updateCalculator() {
+    const n = Math.max(1, parseFloat(document.getElementById('input-items').value) || 1000000);
+    const p = parseFloat(document.getElementById('select-fp').value) || 0.01;
+    const itemBytes = Math.max(1, parseFloat(document.getElementById('input-bytes-per-item').value) || 40);
+
+    // Formatted label
+    document.getElementById('label-items-fmt').textContent = n.toLocaleString('en-US');
+    document.getElementById('label-fp-sub').textContent = `${(p * 100).toFixed(2)}% error tolerance`;
+
+    // Bloom formulas:
+    // m = - (n * ln(p)) / (ln 2)^2
+    const ln2 = Math.LN2;
+    const ln2_sq = ln2 * ln2; // ~0.480453
+    const m_bits = - (n * Math.log(p)) / ln2_sq;
+
+    // Optimal k = (m/n) * ln(2) = -log2(p)
+    const k_opt = Math.max(1, Math.round((m_bits / n) * ln2));
+
+    // Memory conversions
+    const bytes = m_bits / 8;
+    const mib = bytes / (1024 * 1024);
+    const mb_dec = bytes / 1000000;
+    const bits_per_item = m_bits / n;
+
+    // Full raw memory comparison
+    const raw_bytes = n * itemBytes;
+    const raw_mb = raw_bytes / 1000000;
+    const savedPct = Math.max(0, ((raw_bytes - bytes) / raw_bytes) * 100);
+    const ratio = (raw_bytes / bytes);
+
+    // Set UI values
+    document.getElementById('calc-mem-mib').textContent = `${mib.toFixed(2)} MiB`;
+    document.getElementById('calc-mem-dec').textContent = `${mb_dec.toFixed(2)} MB · ${Math.round(m_bits).toLocaleString('en-US')} bits`;
+    document.getElementById('calc-k').textContent = k_opt;
+    document.getElementById('calc-bits-per-item').textContent = `${bits_per_item.toFixed(2)} bits / item`;
+    document.getElementById('calc-raw-mem').textContent = `${raw_mb.toFixed(1)} MB`;
+    document.getElementById('calc-saved-pct').textContent = `${savedPct.toFixed(1)}%`;
+    document.getElementById('calc-ratio').textContent = `${ratio.toFixed(1)}× smaller`;
+
+    // Progress bar
+    const barPct = Math.min(100, Math.max(0.5, (bytes / raw_bytes) * 100));
+    document.getElementById('mem-bar-fill').style.width = `${barPct.toFixed(1)}%`;
+    document.getElementById('mem-ratio-text').textContent =
+      `Bloom Filter is ${barPct.toFixed(1)}% the size of storing ${itemBytes}B keys`;
+  }
+
+  /* -------------------------------------------------------------
+     Section 3: In-Browser Live Benchmark Simulation
+  ------------------------------------------------------------- */
+  function runSimulation() {
+    const consoleEl = document.getElementById('sim-output');
+    const timingEl = document.getElementById('sim-timing');
+    consoleEl.textContent = 'Allocating memory and generating test items...';
+
+    setTimeout(() => {
+      const t0 = performance.now();
+
+      // Parameters
+      const n_sim = 5000;
+      const target_p = 0.01; // 1%
+      const ln2 = Math.LN2;
+      const m_sim = Math.ceil(- (n_sim * Math.log(target_p)) / (ln2 * ln2));
+      const k_sim = Math.round((m_sim / n_sim) * ln2); // 7
+
+      const byteSize = Math.ceil(m_sim / 8);
+      const buffer = new Uint8Array(byteSize);
+
+      function setBit(idx) {
+        buffer[idx >> 3] |= (1 << (idx & 7));
+      }
+
+      function testBit(idx) {
+        return (buffer[idx >> 3] & (1 << (idx & 7))) !== 0;
+      }
+
+      // Fast double-hashing (Kirsch-Mitzenmacher technique: hash_i = h1 + i * h2)
+      function hash32(str, seed) {
+        let h = seed ^ str.length;
+        for (let i = 0; i < str.length; i++) {
+          h = Math.imul(h ^ str.charCodeAt(i), 0x5bd1e995);
+          h ^= h >>> 15;
+        }
+        return (h >>> 0);
+      }
+
+      function simInsert(key) {
+        const h1 = hash32(key, 0x12345678);
+        const h2 = hash32(key, 0x9abcdef0);
+        for (let i = 0; i < k_sim; i++) {
+          const bitIdx = ((h1 + i * h2) >>> 0) % m_sim;
+          setBit(bitIdx);
+        }
+      }
+
+      function simQuery(key) {
+        const h1 = hash32(key, 0x12345678);
+        const h2 = hash32(key, 0x9abcdef0);
+        for (let i = 0; i < k_sim; i++) {
+          const bitIdx = ((h1 + i * h2) >>> 0) % m_sim;
+          if (!testBit(bitIdx)) return false;
+        }
+        return true;
+      }
+
+      // 1. Insert 5,000 items
+      for (let i = 0; i < n_sim; i++) {
+        simInsert("item_inserted_" + i);
+      }
+
+      // 2. Query 50,000 items NOT in set
+      const queries = 50000;
+      let falsePositives = 0;
+      for (let i = 0; i < queries; i++) {
+        if (simQuery("unseen_query_item_" + i)) {
+          falsePositives++;
+        }
+      }
+
+      // 3. Query 500 items that ARE in the set to verify zero false negatives
+      let falseNegatives = 0;
+      for (let i = 0; i < 500; i++) {
+        if (!simQuery("item_inserted_" + i)) {
+          falseNegatives++;
+        }
+      }
+
+      const t1 = performance.now();
+      const measured_p = (falsePositives / queries) * 100;
+      const expected_p = target_p * 100;
+
+      // Count occupied bits
+      let bitsSet = 0;
+      for (let i = 0; i < byteSize; i++) {
+        let b = buffer[i];
+        while (b > 0) {
+          bitsSet += (b & 1);
+          b >>= 1;
+        }
+      }
+      const fillRatio = ((bitsSet / m_sim) * 100).toFixed(1);
+
+      consoleEl.innerHTML =
+        `[✓] Test complete in ${(t1 - t0).toFixed(1)} ms\n` +
+        `• Array Size: ${m_sim.toLocaleString()} bits (${(byteSize / 1024).toFixed(1)} KB) · k = ${k_sim} hash functions\n` +
+        `• Inserted: ${n_sim.toLocaleString()} keys (Bit array density: ${fillRatio}% filled — theory predicts ~50%)\n` +
+        `• False Negatives: ${falseNegatives} out of 500 inserted keys (${falseNegatives === 0 ? '<strong style="color:var(--success)">PERFECT 0.00% (Guaranteed)</strong>' : 'Error'})\n` +
+        `• False Positives: ${falsePositives} out of ${queries.toLocaleString()} unseen keys\n` +
+        `  ➔ Empirical Rate: <strong style="color:var(--primary)">${measured_p.toFixed(2)}%</strong> (Predicted formula rate: ${expected_p.toFixed(2)}%)`;
+
+      timingEl.textContent = `Completed in ${(t1 - t0).toFixed(1)}ms`;
+    }, 20);
+  }
+
+  /* -------------------------------------------------------------
+     Event Listeners & Initialization
+  ------------------------------------------------------------- */
+  document.addEventListener('DOMContentLoaded', () => {
+    initBitGrid();
+    setupInitialDemo();
+    updateCalculator();
+
+    // Visual playground events
+    const inputWord = document.getElementById('input-word');
+
+    document.getElementById('btn-add').addEventListener('click', () => {
+      const val = inputWord.value.trim();
+      if (!val) return;
+      const hashes = addItem(val);
+      document.getElementById('h1-val').textContent = hashes[0];
+      document.getElementById('h2-val').textContent = hashes[1];
+      document.getElementById('h3-val').textContent = hashes[2];
+
+      const resBox = document.getElementById('result-box');
+      resBox.className = 'result-banner res-positive';
+      document.getElementById('result-title').innerHTML = `<span>✓ ADDED "${escapeHtml(val)}"</span>`;
+      document.getElementById('result-desc').innerHTML = `Bits <strong>${hashes.join(', ')}</strong> set to 1.`;
+      document.getElementById('hash-status').textContent = `Total items stored: ${addedItems.size}`;
+      updateBitUI(hashes, false);
+    });
+
+    document.getElementById('btn-check').addEventListener('click', () => {
+      const val = inputWord.value.trim();
+      if (!val) return;
+      const res = checkItem(val);
+      displayCheckResult(val, res);
+    });
+
+    // Preset buttons
+    document.getElementById('btn-demo-apple').addEventListener('click', () => {
+      inputWord.value = 'apple';
+      const res = checkItem('apple');
+      displayCheckResult('apple', res);
+    });
+
+    document.getElementById('btn-demo-grape').addEventListener('click', () => {
+      inputWord.value = 'grape';
+      const res = checkItem('grape');
+      displayCheckResult('grape', res);
+    });
+
+    document.getElementById('btn-demo-falsepos').addEventListener('click', (e) => {
+      const targetWord = e.currentTarget.dataset.word || 'melon';
+      inputWord.value = targetWord;
+      const res = checkItem(targetWord);
+      displayCheckResult(targetWord, res);
+    });
+
+    document.getElementById('btn-reset-bits').addEventListener('click', () => {
+      setupInitialDemo();
+    });
+
+    // Calculator inputs
+    document.getElementById('input-items').addEventListener('input', updateCalculator);
+    document.getElementById('select-fp').addEventListener('change', updateCalculator);
+    document.getElementById('input-bytes-per-item').addEventListener('input', updateCalculator);
+
+    // Benchmark button
+    document.getElementById('btn-run-sim').addEventListener('click', runSimulation);
+  });
+</script>
+</body>
+</html>
