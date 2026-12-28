@@ -18,5 +18,15 @@
     "title": "True Hourly Wage & Life-Hours Cost Calculator",
     "tagline": "Discover your true hourly earnings after commute and taxes, and what purchases cost in life-hours.",
     "idea": null
+  },
+  {
+    "day": 3,
+    "date": "2026-12-28",
+    "folder": "2026-12-28-why-gps-needs-einstein",
+    "kind": "learn",
+    "use": "Adjust satellite orbit altitude or toggle Einstein's relativity to see how satellite clocks drift and why GPS positions fail without relativistic time correction.",
+    "title": "Why GPS Needs Einstein: Relativity & Trilateration",
+    "tagline": "How general and special relativity keep GPS from drifting 11.5 km every day",
+    "idea": "GPS only works because of Einstein: relativity + trilateration\nInteractive lesson (kind: learn), engineer level. Use these real physics values and formulas, computed live in the page (never hardcode results):\n- GM_earth = 3.986004418e14 m^3/s^2, c = 299792458 m/s, Earth radius 6371 km, GPS orbit altitude ~20,200 km (orbit radius ~26,571 km), orbital speed from v = sqrt(GM/r) (~3.87 km/s).\n- General relativity (weaker gravity up there): satellite clock runs FAST by GM/c^2 * (1/R_earth - 1/r) per second → about +45.7 microseconds/day.\n- Special relativity (moving fast): clock runs SLOW by v^2/(2c^2) → about -7.2 microseconds/day.\n- Net ≈ +38.5 microseconds/day. Position error ≈ net time error × c ≈ 11.5 km per day if not corrected.\nPage sections:\n1) Sliders for orbit altitude (show GPS default) with the two effects, the net drift per day, and the distance error after 1 hour / 1 day / 1 week. Note that engineers set the satellite clocks slightly slow before launch (10.22999999543 MHz instead of 10.23 MHz) to cancel it.\n2) A 2D trilateration demo: 3 satellites, distance circles meeting at \"you\"; a \"turn off relativity correction\" toggle plus a days slider that shows the found position drifting away from the true one by the computed km.\nShow every assumption visibly (e.g. \"circular orbit, ignores Earth's rotation and atmosphere\").\nPost idea: lead with \"GPS would be off by ~11 km a day without Einstein\" (use the exact number the page shows)."
   }
 ]

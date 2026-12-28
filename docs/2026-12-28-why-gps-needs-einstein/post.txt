@@ -1,0 +1,1 @@
+Without Einstein's relativity, your phone's GPS would drift by 11.5 km every single day. See the math and simulate what happens when satellite clocks desynchronize:

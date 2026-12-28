@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why GPS Needs Einstein: Relativity &amp; Trilateration</title>
+  <style>
+    :root {
+      --bg: #0c111d;
+      --card: #151c2e;
+      --card-border: #24304d;
+      --text: #e8ecf4;
+      --text-muted: #9aa5be;
+      --accent-gr: #38bdf8;
+      --accent-sr: #f43f5e;
+      --accent-net: #10b981;
+      --accent-warn: #fbbf24;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      padding: 20px 14px 48px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 24px;
+      border-bottom: 1px solid var(--card-border);
+      padding-bottom: 16px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent-gr);
+      background: rgba(56, 189, 248, 0.12);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: clamp(1.4rem, 4vw, 2.1rem);
+      font-weight: 800;
+      line-height: 1.25;
+      color: #fff;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      font-size: 1rem;
+      color: var(--text-muted);
+      max-width: 720px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .card h2 {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .card-desc {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    .slider-wrap {
+      margin-bottom: 16px;
+    }
+
+    .slider-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 6px;
+    }
+
+    label {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .slider-val {
+      font-family: var(--mono);
+      font-weight: 700;
+      color: var(--accent-gr);
+      font-size: 1rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      height: 8px;
+      background: #232c44;
+      border-radius: 4px;
+      outline: none;
+      -webkit-appearance: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0c111d;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #38bdf8;
+      cursor: pointer;
+      border: 2px solid #0c111d;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .preset-btn {
+      background: #1e273f;
+      border: 1px solid var(--card-border);
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-family: var(--sans);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .preset-btn:hover {
+      background: #283454;
+      color: #fff;
+    }
+
+    .preset-btn.active {
+      background: rgba(56, 189, 248, 0.2);
+      border-color: var(--accent-gr);
+      color: var(--accent-gr);
+      font-weight: 600;
+    }
+
+    /* Grid metrics */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .metric-box {
+      background: #0f1627;
+      border: 1px solid #1e2842;
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .metric-tag {
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .metric-val {
+      font-family: var(--mono);
+      font-size: 1.45rem;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .metric-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+      line-height: 1.35;
+    }
+
+    .box-gr .metric-tag { color: var(--accent-gr); }
+    .box-gr .metric-val { color: var(--accent-gr); }
+
+    .box-sr .metric-tag { color: var(--accent-sr); }
+    .box-sr .metric-val { color: var(--accent-sr); }
+
+    .box-net .metric-tag { color: var(--accent-net); }
+    .box-net .metric-val { color: var(--accent-net); }
+
+    .drift-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+      font-size: 0.85rem;
+    }
+
+    .drift-table th {
+      text-align: left;
+      padding: 8px 10px;
+      color: var(--text-muted);
+      font-weight: 600;
+      border-bottom: 1px solid #232c44;
+    }
+
+    .drift-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #182035;
+      font-family: var(--mono);
+    }
+
+    .factoid-callout {
+      background: #111a2d;
+      border-left: 3px solid var(--accent-warn);
+      padding: 12px 14px;
+      border-radius: 0 8px 8px 0;
+      margin-top: 16px;
+      font-size: 0.85rem;
+      color: #e2e8f0;
+      line-height: 1.45;
+    }
+
+    .factoid-callout strong {
+      color: var(--accent-warn);
+    }
+
+    /* Trilateration interactive canvas section */
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      background: #0f1627;
+      border-radius: 8px;
+      margin-bottom: 14px;
+    }
+
+    .toggle-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 44px;
+      height: 24px;
+      background: #334155;
+      border-radius: 12px;
+      transition: background 0.2s;
+    }
+
+    .toggle-switch::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.2s;
+    }
+
+    input#relativity-toggle {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    input#relativity-toggle:checked + .toggle-switch {
+      background: var(--accent-net);
+    }
+
+    input#relativity-toggle:checked + .toggle-switch::after {
+      transform: translateX(20px);
+    }
+
+    .canvas-container {
+      position: relative;
+      width: 100%;
+      background: #090e18;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid #1e2842;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 380px;
+    }
+
+    .canvas-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      padding: 10px 14px;
+      background: #0f1627;
+      border-top: 1px solid #1e2842;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .canvas-status-overlay {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(15, 22, 39, 0.88);
+      backdrop-filter: blur(4px);
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid #232c44;
+      font-size: 0.8rem;
+      font-family: var(--mono);
+      pointer-events: none;
+    }
+
+    .status-alert {
+      color: var(--accent-sr);
+      font-weight: 700;
+    }
+
+    .status-ok {
+      color: var(--accent-net);
+      font-weight: 700;
+    }
+
+    /* Assumptions section */
+    .assumptions {
+      font-size: 0.78rem;
+      color: #7b88a3;
+      border-top: 1px solid #1e2842;
+      padding-top: 14px;
+      margin-top: 14px;
+      line-height: 1.5;
+    }
+
+    .assumptions strong {
+      color: var(--text-muted);
+    }
+
+    footer {
+      text-align: center;
+      margin-top: 30px;
+      font-size: 11px;
+      color: #64748b;
+      letter-spacing: 0.05em;
+    }
+
+    @media (max-width: 600px) {
+      .controls-row {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+      canvas {
+        height: 320px;
+      }
+    }
+  </style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Why GPS Needs Einstein: Relativity &amp; Trilateration">
+<meta property="og:description" content="How general and special relativity keep GPS from drifting 11.5 km every day">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-28-why-gps-needs-einstein/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-28-why-gps-needs-einstein/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Why GPS Needs Einstein: Relativity &amp; Trilateration">
+<meta name="twitter:description" content="How general and special relativity keep GPS from drifting 11.5 km every day">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-28-why-gps-needs-einstein/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+  <div class="container">
+    <header>
+      <span class="badge">Interactive Physics Lesson</span>
+      <h1>Why GPS Needs Einstein</h1>
+      <p class="subtitle">Without general and special relativity, satellite clocks drift out of sync&mdash;turning navigation into chaos within hours. Here is the exact physics running 20,200 km above Earth.</p>
+    </header>
+
+    <!-- Section 1: Relativistic Drift Calculator -->
+    <section class="card" aria-label="Relativistic Drift Simulator">
+      <h2>
+        <span>1. The Satellite Clock Drift</span>
+        <span style="font-size: 0.85rem; font-weight: normal; color: var(--text-muted);">Orbit Altitude Physics</span>
+      </h2>
+      <p class="card-desc">
+        Satellite clocks experience two opposing Einstein effects: weaker gravity up high speeds clocks up (General Relativity), while high orbital velocity slows clocks down (Special Relativity).
+      </p>
+
+      <div class="slider-wrap">
+        <div class="slider-label-row">
+          <label for="altitude-slider">Orbital Altitude (above sea level):</label>
+          <span class="slider-val" id="altitude-display">20,200 km</span>
+        </div>
+        <input type="range" id="altitude-slider" min="300" max="40000" step="100" value="20200" aria-label="Orbital Altitude">
+        
+        <div class="presets">
+          <button type="button" class="preset-btn" data-alt="420">ISS (420 km)</button>
+          <button type="button" class="preset-btn active" data-alt="20200">GPS Constellation (20,200 km)</button>
+          <button type="button" class="preset-btn" data-alt="35786">Geostationary (35,786 km)</button>
+        </div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="metric-box box-gr">
+          <div class="metric-tag">General Relativity (Gravity)</div>
+          <div class="metric-val" id="gr-drift">+45.72 µs/day</div>
+          <div class="metric-sub">Clocks run <strong>faster</strong> because spacetime is less curved further from Earth's mass.</div>
+        </div>
+
+        <div class="metric-box box-sr">
+          <div class="metric-tag">Special Relativity (Speed)</div>
+          <div class="metric-val" id="sr-drift">-7.21 µs/day</div>
+          <div class="metric-sub">Orbital speed <span id="orbital-speed">3.87 km/s</span> slows time down (time dilation).</div>
+        </div>
+
+        <div class="metric-box box-net">
+          <div class="metric-tag">Net Daily Clock Drift</div>
+          <div class="metric-val" id="net-drift">+38.51 µs/day</div>
+          <div class="metric-sub">Satellites gain time relative to Earth clocks every 24 hours.</div>
+        </div>
+      </div>
+
+      <!-- Distance error breakdown -->
+      <table class="drift-table" aria-label="Position error over time">
+        <thead>
+          <tr>
+            <th>Time Elapsed</th>
+            <th>Clock Error (&Delta;t)</th>
+            <th>Uncorrected Position Error (&Delta;t &times; c)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1 Hour</td>
+            <td id="drift-t-1h">+1.60 µs</td>
+            <td id="drift-d-1h" style="color: var(--accent-warn); font-weight:700;">481 meters</td>
+          </tr>
+          <tr>
+            <td>1 Day (24h)</td>
+            <td id="drift-t-1d">+38.51 µs</td>
+            <td id="drift-d-1d" style="color: var(--accent-sr); font-weight:700;">11.55 km</td>
+          </tr>
+          <tr>
+            <td>1 Week</td>
+            <td id="drift-t-1w">+269.60 µs</td>
+            <td id="drift-d-1w" style="color: var(--accent-sr); font-weight:700;">80.82 km</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="factoid-callout">
+        <strong>How GPS engineers solve this:</strong> Before launch, satellite master atomic clocks are intentionally tuned slow: to <strong>10.22999999543 MHz</strong> instead of the standard <strong>10.23 MHz</strong>. Once in orbit, relativistic blue-shift speeds them right back up to precisely 10.23 MHz relative to receivers on Earth.
+      </div>
+    </section>
+
+    <!-- Section 2: Trilateration Demo -->
+    <section class="card" aria-label="2D Trilateration Demonstration">
+      <h2>
+        <span>2. How Trilateration Fails Without Einstein</span>
+        <span style="font-size: 0.85rem; font-weight: normal; color: var(--text-muted);">Interactive Simulation</span>
+      </h2>
+      <p class="card-desc">
+        Your phone measures distance to satellites using signal travel time: <code>distance = time &times; c</code>. When satellite clocks gain time, pseudoranges balloon outward. See how 3 satellites lose your location over days without relativistic compensation.
+      </p>
+
+      <div class="controls-row">
+        <label class="toggle-wrap" for="relativity-toggle">
+          <input type="checkbox" id="relativity-toggle" checked>
+          <span class="toggle-switch"></span>
+          <span>Relativity Correction: <strong id="toggle-state" style="color: var(--accent-net);">ENABLED (Einstein OK)</strong></span>
+        </label>
+
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <label for="days-elapsed">Uncorrected Time:</label>
+          <input type="range" id="days-elapsed" min="0" max="7" step="0.25" value="1" style="width: 120px;" aria-label="Days uncorrected">
+          <span id="days-display" style="font-family: var(--mono); font-weight: 700; width: 65px;">1.00 days</span>
+        </div>
+      </div>
+
+      <div class="canvas-container">
+        <canvas id="simCanvas" width="800" height="400"></canvas>
+        <div class="canvas-status-overlay" id="sim-status">
+          True: (0, 0) | Drift: 0.00 km
+        </div>
+      </div>
+
+      <div class="canvas-legend">
+        <div class="legend-item"><span class="legend-dot" style="background: #38bdf8;"></span> Satellites (Sat 1, 2, 3)</div>
+        <div class="legend-item"><span class="legend-dot" style="background: #10b981;"></span> True Position (You)</div>
+        <div class="legend-item"><span class="legend-dot" style="background: #f43f5e;"></span> Computed GPS Fix</div>
+        <div class="legend-item"><span class="legend-dot" style="background: rgba(56, 189, 248, 0.4); border: 1px dashed #38bdf8;"></span> Timing Ranging Circles</div>
+      </div>
+
+      <div class="assumptions">
+        <strong>Constants &amp; Model Assumptions:</strong> Earth mass parameter \(GM = 3.986004418 \times 10^{14}\text{ m}^3/\text{s}^2\), speed of light \(c = 299,792,458\text{ m/s}\), Earth mean radius \(R_e = 6,371\text{ km}\). Assumes circular orbits, static Earth receiver at sea level. Excludes atmospheric delays (ionosphere/troposphere) and Earth rotation (Sagnac effect), which are handled separately by satellite broadcast ephemeris.
+      </div>
+    </section>
+
+    <footer>
+      Day 3 · built daily
+    </footer>
+  </div>
+
+  <script>
+    // Physics Constants
+    const GM = 3.986004418e14; // m^3 / s^2
+    const C = 299792458;        // m / s
+    const R_EARTH = 6371000;    // m (6,371 km)
+    const SECONDS_PER_DAY = 86400;
+
+    // DOM Elements
+    const altitudeSlider = document.getElementById('altitude-slider');
+    const altitudeDisplay = document.getElementById('altitude-display');
+    const presetBtns = document.querySelectorAll('.preset-btn');
+    
+    const grDriftEl = document.getElementById('gr-drift');
+    const srDriftEl = document.getElementById('sr-drift');
+    const netDriftEl = document.getElementById('net-drift');
+    const orbitalSpeedEl = document.getElementById('orbital-speed');
+
+    const driftT1h = document.getElementById('drift-t-1h');
+    const driftD1h = document.getElementById('drift-d-1h');
+    const driftT1d = document.getElementById('drift-t-1d');
+    const driftD1d = document.getElementById('drift-d-1d');
+    const driftT1w = document.getElementById('drift-t-1w');
+    const driftD1w = document.getElementById('drift-d-1w');
+
+    const relativityToggle = document.getElementById('relativity-toggle');
+    const toggleStateEl = document.getElementById('toggle-state');
+    const daysSlider = document.getElementById('days-elapsed');
+    const daysDisplay = document.getElementById('days-display');
+    const simStatusEl = document.getElementById('sim-status');
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // State
+    let currentAltitudeKm = 20200;
+    let netDriftSecPerDay = 0; // computed live
+
+    function computeRelativity(altitudeKm) {
+      const h = altitudeKm * 1000;
+      const r = R_EARTH + h;
+
+      // Orbital speed: v = sqrt(GM / r)
+      const v = Math.sqrt(GM / r);
+
+      // General Relativity: clock runs faster at higher gravitational potential
+      // Fraction: GM/c^2 * (1/R_earth - 1/r)
+      const gr_fraction = (GM / (C * C)) * ((1 / R_EARTH) - (1 / r));
+      const gr_day_s = gr_fraction * SECONDS_PER_DAY;
+
+      // Special Relativity: kinematic time dilation slows moving clock
+      // Fraction: - v^2 / (2 * c^2) = - GM / (2 * r * c^2)
+      const sr_fraction = -(v * v) / (2 * C * C);
+      const sr_day_s = sr_fraction * SECONDS_PER_DAY;
+
+      const net_day_s = gr_day_s + sr_day_s;
+      return { v, gr_day_s, sr_day_s, net_day_s };
+    }
+
+    function formatDistance(meters) {
+      if (meters < 1000) {
+        return Math.round(meters) + ' meters';
+      }
+      return (meters / 1000).toFixed(2) + ' km';
+    }
+
+    function updatePhysics() {
+      currentAltitudeKm = parseFloat(altitudeSlider.value);
+      altitudeDisplay.textContent = currentAltitudeKm.toLocaleString() + ' km';
+
+      const res = computeRelativity(currentAltitudeKm);
+      netDriftSecPerDay = res.net_day_s;
+
+      orbitalSpeedEl.textContent = (res.v / 1000).toFixed(2) + ' km/s';
+      grDriftEl.textContent = (res.gr_day_s > 0 ? '+' : '') + (res.gr_day_s * 1e6).toFixed(2) + ' µs/day';
+      srDriftEl.textContent = (res.sr_day_s * 1e6).toFixed(2) + ' µs/day';
+      netDriftEl.textContent = (res.net_day_s > 0 ? '+' : '') + (res.net_day_s * 1e6).toFixed(2) + ' µs/day';
+
+      // Errors at 1 hour, 1 day, 1 week
+      const t1h_s = res.net_day_s / 24;
+      const d1h_m = Math.abs(t1h_s * C);
+      driftT1h.textContent = (t1h_s > 0 ? '+' : '') + (t1h_s * 1e6).toFixed(2) + ' µs';
+      driftD1h.textContent = formatDistance(d1h_m);
+
+      const t1d_s = res.net_day_s;
+      const d1d_m = Math.abs(t1d_s * C);
+      driftT1d.textContent = (t1d_s > 0 ? '+' : '') + (t1d_s * 1e6).toFixed(2) + ' µs';
+      driftD1d.textContent = formatDistance(d1d_m);
+
+      const t1w_s = res.net_day_s * 7;
+      const d1w_m = Math.abs(t1w_s * C);
+      driftT1w.textContent = (t1w_s > 0 ? '+' : '') + (t1w_s * 1e6).toFixed(2) + ' µs';
+      driftD1w.textContent = formatDistance(d1w_m);
+
+      drawSimulation();
+    }
+
+    // Canvas simulation
+    // We depict 3 satellites in a local geometry relative to a receiver
+    function drawSimulation() {
+      // Handle canvas retina resolution
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      // Simulation coordinate space:
+      // True receiver position is at bottom center (x: w/2, y: h - 50)
+      const rx = w / 2;
+      const ry = h - 60;
+
+      // 3 satellite locations above the receiver in arc
+      const satellites = [
+        { id: "Sat 1", x: w * 0.18, y: 70 },
+        { id: "Sat 2", x: w * 0.50, y: 40 },
+        { id: "Sat 3", x: w * 0.82, y: 80 }
+      ];
+
+      // Calculate true distance from each satellite to receiver
+      const trueDistances = satellites.map(s => Math.hypot(s.x - rx, s.y - ry));
+
+      // Drift calculation
+      const isRelativityActive = relativityToggle.checked;
+      const days = parseFloat(daysSlider.value);
+      
+      // Calculate position error in km from the formula live
+      const netErrorMeters = Math.abs(netDriftSecPerDay * days * C);
+      const netErrorKm = netErrorMeters / 1000;
+
+      // In pixel space, 100 km can be represented proportionally for clean visualization
+      // When correction is ON, drift is 0
+      let pixelError = 0;
+      if (!isRelativityActive) {
+        // scale: let 1 day drift (~11.5 km) = ~28 px offset
+        pixelError = (netErrorKm / 11.546) * 28;
+      }
+
+      // Draw Earth surface curve
+      ctx.beginPath();
+      ctx.arc(rx, ry + 1200, 1200, 0, Math.PI * 2);
+      ctx.fillStyle = "#121b2d";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#253352";
+      ctx.stroke();
+
+      // Earth surface label
+      ctx.fillStyle = "#4a5a7d";
+      ctx.font = "11px " + getComputedStyle(document.body).fontFamily;
+      ctx.fillText("Earth's Surface", 20, ry + 35);
+
+      // Draw Range Circles from each satellite
+      satellites.forEach((sat, i) => {
+        // Apparent distance = true distance + pseudorange bias
+        const apparentDist = trueDistances[i] + pixelError;
+
+        ctx.beginPath();
+        ctx.arc(sat.x, sat.y, apparentDist, 0, Math.PI * 2);
+        ctx.strokeStyle = isRelativityActive ? "rgba(56, 189, 248, 0.4)" : "rgba(244, 63, 94, 0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash(isRelativityActive ? [5, 5] : [3, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Line of sight
+        ctx.beginPath();
+        ctx.moveTo(sat.x, sat.y);
+        // Point toward receiver or shifted receiver
+        const angle = Math.atan2(ry - sat.y, rx - sat.x);
+        ctx.lineTo(sat.x + Math.cos(angle) * apparentDist, sat.y + Math.sin(angle) * apparentDist);
+        ctx.strokeStyle = isRelativityActive ? "rgba(56, 189, 248, 0.2)" : "rgba(244, 63, 94, 0.2)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Draw Satellite icon
+        ctx.beginPath();
+        ctx.arc(sat.x, sat.y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Satellite solar panels
+        ctx.fillStyle = "#60a5fa";
+        ctx.fillRect(sat.x - 14, sat.y - 3, 6, 6);
+        ctx.fillRect(sat.x + 8, sat.y - 3, 6, 6);
+
+        // Sat label
+        ctx.fillStyle = "#cbd5e1";
+        ctx.font = "11px " + getComputedStyle(document.body).fontFamily;
+        ctx.fillText(sat.id, sat.x - 12, sat.y - 12);
+      });
+
+      // True position (green dot)
+      ctx.beginPath();
+      ctx.arc(rx, ry, 7, 0, Math.PI * 2);
+      ctx.fillStyle = "#10b981";
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "#10b981";
+      ctx.font = "bold 12px " + getComputedStyle(document.body).fontFamily;
+      ctx.fillText("True Position (You)", rx - 55, ry + 22);
+
+      // Computed Position (with drift)
+      // When circles expand, trilateration solution moves downward and slightly off
+      const calcX = rx + (isRelativityActive ? 0 : pixelError * 0.45);
+      const calcY = ry + (isRelativityActive ? 0 : pixelError * 1.05);
+
+      if (!isRelativityActive && pixelError > 0.5) {
+        // Red line between true and computed
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(calcX, calcY);
+        ctx.strokeStyle = "#f43f5e";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Red computed position marker
+        ctx.beginPath();
+        ctx.arc(calcX, calcY, 7, 0, Math.PI * 2);
+        ctx.fillStyle = "#f43f5e";
+        ctx.fill();
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = "#f43f5e";
+        ctx.font = "bold 12px " + getComputedStyle(document.body).fontFamily;
+        ctx.fillText("Computed GPS Fix (" + netErrorKm.toFixed(1) + " km off)", calcX + 12, calcY + 4);
+
+        simStatusEl.innerHTML = '<span class="status-alert">RELATIVITY OFF: Position error = ' + netErrorKm.toFixed(2) + ' km (' + (netDriftSecPerDay * days * 1e6).toFixed(1) + ' µs drift)</span>';
+      } else {
+        simStatusEl.innerHTML = '<span class="status-ok">RELATIVITY ON: Synchronized (Error: 0.00 km)</span>';
+      }
+
+      ctx.restore();
+    }
+
+    // Event Listeners
+    altitudeSlider.addEventListener('input', () => {
+      // Deselect preset buttons if custom
+      presetBtns.forEach(btn => btn.classList.remove('active'));
+      const val = parseFloat(altitudeSlider.value);
+      presetBtns.forEach(btn => {
+        if (parseFloat(btn.dataset.alt) === val) {
+          btn.classList.add('active');
+        }
+      });
+      updatePhysics();
+    });
+
+    presetBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        presetBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        altitudeSlider.value = btn.dataset.alt;
+        updatePhysics();
+      });
+    });
+
+    relativityToggle.addEventListener('change', () => {
+      if (relativityToggle.checked) {
+        toggleStateEl.textContent = "ENABLED (Einstein OK)";
+        toggleStateEl.style.color = "var(--accent-net)";
+      } else {
+        toggleStateEl.textContent = "DISABLED (No Correction)";
+        toggleStateEl.style.color = "var(--accent-sr)";
+      }
+      drawSimulation();
+    });
+
+    daysSlider.addEventListener('input', () => {
+      const val = parseFloat(daysSlider.value);
+      daysDisplay.textContent = val.toFixed(2) + ' days';
+      drawSimulation();
+    });
+
+    window.addEventListener('resize', drawSimulation);
+
+    // Initial run
+    updatePhysics();
+  </script>
+</body>
+</html>
