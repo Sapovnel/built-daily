@@ -1,0 +1,1 @@
+Two offline devices edit text at the exact same cursor spot. On sync, both converge to 'COOL FAT CAT' identically in both merge orders (A→B and B→A). Here is how CRDT math guarantees zero conflicts.

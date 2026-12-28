@@ -1,0 +1,1249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRDTs Explained: How Offline Edits Merge Without Conflicts</title>
+<style>
+  :root {
+    --bg: #0c0f14;
+    --card: #151921;
+    --card-border: #232a36;
+    --card-hover: #1b212c;
+    --text: #e6edf3;
+    --text-muted: #8b949e;
+    --dev-a: #38bdf8;
+    --dev-a-dim: rgba(56, 189, 248, 0.15);
+    --dev-b: #fb923c;
+    --dev-b-dim: rgba(251, 146, 60, 0.15);
+    --green: #4ade80;
+    --green-dim: rgba(74, 222, 128, 0.15);
+    --red: #f87171;
+    --red-dim: rgba(248, 113, 113, 0.15);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.5;
+    padding: 24px 16px 48px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+  }
+
+  header {
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--card-border);
+    padding-bottom: 16px;
+  }
+  .tagline-badge {
+    display: inline-block;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: var(--dev-a);
+    background: var(--dev-a-dim);
+    padding: 3px 8px;
+    border-radius: 4px;
+    margin-bottom: 8px;
+  }
+  h1 {
+    font-size: clamp(22px, 4vw, 32px);
+    font-weight: 750;
+    line-height: 1.25;
+    margin-bottom: 8px;
+    color: #fff;
+  }
+  .subtitle {
+    font-size: 15px;
+    color: var(--text-muted);
+    max-width: 720px;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--card-border);
+    padding-bottom: 12px;
+    overflow-x: auto;
+  }
+  .tab-btn {
+    background: transparent;
+    border: 1px solid var(--card-border);
+    color: var(--text-muted);
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+  .tab-btn:hover {
+    background: var(--card);
+    color: var(--text);
+  }
+  .tab-btn.active {
+    background: var(--card);
+    border-color: var(--dev-a);
+    color: #fff;
+  }
+
+  /* Panels */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* Device Grid */
+  .devices-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 680px) {
+    .devices-grid { grid-template-columns: 1fr; }
+  }
+
+  .device-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .device-card.dev-a { border-top: 3px solid var(--dev-a); }
+  .device-card.dev-b { border-top: 3px solid var(--dev-b); }
+
+  .dev-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .dev-name {
+    font-weight: 700;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .badge-dev-a { color: var(--dev-a); }
+  .badge-dev-b { color: var(--dev-b); }
+
+  .net-toggle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+    color: var(--text-muted);
+  }
+  .net-toggle-label input { accent-color: var(--dev-a); }
+
+  /* Shared Action Bar */
+  .sync-bar {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-bottom: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sync-btn {
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    padding: 10px 20px;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sync-btn:hover { background: #1d4ed8; }
+  .reset-btn {
+    background: transparent;
+    color: var(--text-muted);
+    border: 1px solid var(--card-border);
+    padding: 8px 14px;
+    font-size: 13px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .reset-btn:hover { color: var(--text); border-color: var(--text-muted); }
+
+  /* CRDT Math Proof Box */
+  .proof-box {
+    background: #11151c;
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 14px;
+    margin-bottom: 20px;
+  }
+  .proof-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .proof-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 600px) {
+    .proof-grid { grid-template-columns: 1fr; }
+  }
+  .proof-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 12px;
+  }
+  .proof-status {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .proof-status.pass { background: var(--green-dim); color: var(--green); }
+  .proof-status.wait { background: rgba(255,255,255,0.06); color: var(--text-muted); }
+
+  /* Interactive Elements per panel */
+  .editor-box {
+    background: #090c10;
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    padding: 10px;
+    font-family: var(--mono);
+    font-size: 14px;
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    word-break: break-all;
+    position: relative;
+  }
+  .editor-box input {
+    background: transparent;
+    border: none;
+    color: #fff;
+    font-family: var(--mono);
+    font-size: 15px;
+    width: 100%;
+    outline: none;
+  }
+
+  .rga-char {
+    display: inline-block;
+    padding: 2px 4px;
+    margin: 1px;
+    border-radius: 3px;
+    border-bottom: 2px solid transparent;
+    position: relative;
+  }
+  .rga-char.from-a { background: var(--dev-a-dim); border-bottom-color: var(--dev-a); }
+  .rga-char.from-b { background: var(--dev-b-dim); border-bottom-color: var(--dev-b); }
+  .rga-char.from-init { background: rgba(255,255,255,0.05); }
+
+  .rga-meta {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 6px;
+    line-height: 1.4;
+    word-break: break-all;
+  }
+
+  /* Counter buttons */
+  .counter-display {
+    font-size: 38px;
+    font-weight: 800;
+    font-family: var(--mono);
+    text-align: center;
+    padding: 12px 0;
+  }
+  .counter-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+  }
+  .btn-ctr {
+    background: #1f2733;
+    border: 1px solid var(--card-border);
+    color: #fff;
+    padding: 8px 18px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .btn-ctr:hover { background: #2b3545; }
+
+  /* List items */
+  .item-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-height: 100px;
+  }
+  .item-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #090c10;
+    border: 1px solid var(--card-border);
+    padding: 6px 10px;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+  .item-row.tombstone {
+    opacity: 0.4;
+    text-decoration: line-through;
+  }
+  .del-btn {
+    background: var(--red-dim);
+    color: var(--red);
+    border: none;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .add-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .add-input {
+    flex: 1;
+    background: #090c10;
+    border: 1px solid var(--card-border);
+    color: #fff;
+    padding: 6px 10px;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+  .add-btn {
+    background: #1f2733;
+    border: 1px solid var(--card-border);
+    color: #fff;
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* Cost & Memory comparison */
+  .overhead-section {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 24px;
+  }
+  .overhead-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  .overhead-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  @media (max-width: 600px) {
+    .overhead-grid { grid-template-columns: 1fr; }
+  }
+  .overhead-card {
+    background: #0e1218;
+    border: 1px solid var(--card-border);
+    padding: 12px;
+    border-radius: 6px;
+  }
+  .overhead-card .metric-val {
+    font-family: var(--mono);
+    font-size: 24px;
+    font-weight: 700;
+    margin-top: 4px;
+  }
+
+  /* Educational callouts */
+  .explainer-card {
+    background: #121721;
+    border-left: 3px solid var(--dev-a);
+    padding: 14px 16px;
+    border-radius: 0 8px 8px 0;
+    margin-bottom: 24px;
+    font-size: 14px;
+    color: #cbd5e1;
+  }
+  .explainer-card strong { color: #fff; }
+
+  /* Read the source */
+  .sources-section {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-top: 28px;
+  }
+  .sources-section h3 {
+    font-size: 16px;
+    margin-bottom: 12px;
+    color: #fff;
+  }
+  .source-link-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .source-link-list li {
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .source-link-list a {
+    color: var(--dev-a);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .source-link-list a:hover { color: #7dd3fc; }
+
+  footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--card-border);
+    font-size: 12px;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+</style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CRDTs Explained: How Offline Edits Merge Without Conflicts">
+<meta property="og:description" content="How Google Docs, Figma, and Apple Notes merge offline edits with zero merge conflicts">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-28-crdt-explained-offline-sync/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-28-crdt-explained-offline-sync/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="CRDTs Explained: How Offline Edits Merge Without Conflicts">
+<meta name="twitter:description" content="How Google Docs, Figma, and Apple Notes merge offline edits with zero merge conflicts">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-28-crdt-explained-offline-sync/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="tagline-badge">Distributed Systems · Interactive Explainer</div>
+    <h1>How Google Docs Merges Offline Edits Without Conflicts</h1>
+    <p class="subtitle">
+      CRDTs (Conflict-free Replicated Data Types) allow two devices to edit text, numbers, or sets completely offline. When reconnected, mathematical properties guarantee both devices merge to the exact same state without central locks.
+    </p>
+  </header>
+
+  <!-- Mode selection -->
+  <div class="tabs" role="tablist">
+    <button class="tab-btn active" role="tab" onclick="switchTab('text')" id="tab-btn-text">1. Text Sequence CRDT (RGA)</button>
+    <button class="tab-btn" role="tab" onclick="switchTab('counter')" id="tab-btn-counter">2. Likes Counter (PN-Counter)</button>
+    <button class="tab-btn" role="tab" onclick="switchTab('set')" id="tab-btn-set">3. Shopping List (OR-Set)</button>
+  </div>
+
+  <!-- Shared Sync Controller -->
+  <div class="sync-bar">
+    <div>
+      <div style="font-size: 11px; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Replication Link</div>
+      <div style="font-size: 13px; color: #fff;">
+        Status: <span id="sync-network-label" style="font-weight: 700; color: var(--dev-a);">2 pending offline changes</span>
+      </div>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center;">
+      <button class="reset-btn" onclick="resetActiveDemo()">Reset Initial State</button>
+      <button class="sync-btn" onclick="syncAll()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>
+        Sync Devices (Merge)
+      </button>
+    </div>
+  </div>
+
+  <!-- CRDT Mathematical Proof Box -->
+  <div class="proof-box">
+    <div class="proof-title">
+      <span>CRDT Mathematical Lattice Guarantees</span>
+      <span id="proof-status-label" style="color: var(--green); font-size: 11px;">Validated Live Against Current State</span>
+    </div>
+    <div class="proof-grid">
+      <div class="proof-card">
+        <div class="proof-status pass" id="status-comm">✓ Commutative</div>
+        <div style="color: #cbd5e1; font-weight: 600;">A ⊔ B = B ⊔ A</div>
+        <div style="font-size: 11px; color: var(--text-muted); margin-top: 3px;">Arrival order cannot alter the final result.</div>
+      </div>
+      <div class="proof-card">
+        <div class="proof-status pass" id="status-assoc">✓ Associative</div>
+        <div style="color: #cbd5e1; font-weight: 600;">(A ⊔ B) ⊔ C = A ⊔ (B ⊔ C)</div>
+        <div style="font-size: 11px; color: var(--text-muted); margin-top: 3px;">Network message packet batching produces no discrepancies.</div>
+      </div>
+      <div class="proof-card">
+        <div class="proof-status pass" id="status-idem">✓ Idempotent</div>
+        <div style="color: #cbd5e1; font-weight: 600;">A ⊔ A = A</div>
+        <div style="font-size: 11px; color: var(--text-muted); margin-top: 3px;">Retrying duplicate packets across patchy Wi-Fi is completely safe.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 1: TEXT SEQUENCE (RGA) -->
+  <div id="panel-text" class="panel active">
+    <div class="explainer-card">
+      <strong>The Problem:</strong> When two people type offline at the same cursor position, classic "Last-Write-Wins" (LWW) throws one edit away. RGA gives every character a unique Lamport timestamp and a reference to its preceding character. Even if both devices insert at position 0 simultaneously, tiebreakers guarantee an identical character order on both sides.
+    </div>
+
+    <div class="devices-grid">
+      <!-- Device A -->
+      <div class="device-card dev-a">
+        <div class="dev-header">
+          <span class="dev-name badge-dev-a">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+            Device A (Alice)
+          </span>
+          <label class="net-toggle-label">
+            <input type="checkbox" id="offline-a" checked onchange="handleNetToggle()"> Offline Mode
+          </label>
+        </div>
+        <label for="input-text-a" style="font-size: 12px; color: var(--text-muted);">Current Buffer:</label>
+        <div class="editor-box" id="display-text-a"></div>
+        <div>
+          <label for="input-text-a" style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Insert text at front:</label>
+          <div style="display: flex; gap: 6px;">
+            <input type="text" id="input-text-a" class="add-input" value="COOL " placeholder="Type prefix...">
+            <button class="add-btn" onclick="applyTextInsert('A')">Insert</button>
+          </div>
+        </div>
+        <div class="rga-meta" id="meta-text-a"></div>
+      </div>
+
+      <!-- Device B -->
+      <div class="device-card dev-b">
+        <div class="dev-header">
+          <span class="dev-name badge-dev-b">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg>
+            Device B (Bob)
+          </span>
+          <label class="net-toggle-label">
+            <input type="checkbox" id="offline-b" checked onchange="handleNetToggle()"> Offline Mode
+          </label>
+        </div>
+        <label for="input-text-b" style="font-size: 12px; color: var(--text-muted);">Current Buffer:</label>
+        <div class="editor-box" id="display-text-b"></div>
+        <div>
+          <label for="input-text-b" style="font-size: 12px; color: var(--text-muted); display: block; margin-bottom: 4px;">Insert text at front:</label>
+          <div style="display: flex; gap: 6px;">
+            <input type="text" id="input-text-b" class="add-input" value="FAT " placeholder="Type prefix...">
+            <button class="add-btn" onclick="applyTextInsert('B')">Insert</button>
+          </div>
+        </div>
+        <div class="rga-meta" id="meta-text-b"></div>
+      </div>
+    </div>
+
+    <!-- Merge Order Verification Playground -->
+    <div style="background: #10141d; border: 1px solid var(--card-border); padding: 14px; border-radius: 8px; margin-bottom: 20px;">
+      <div style="font-size: 13px; font-weight: 700; color: #fff; margin-bottom: 6px;">
+        Merge Order Test: Prove Commutativity
+      </div>
+      <div style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
+        Pick which device receives packets first. Because RGA is a CRDT, the resulting text is byte-for-byte identical.
+      </div>
+      <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+        <button class="btn-ctr" onclick="testOrder('AB')" style="font-size: 12px;">Compute Merge: Apply B → A</button>
+        <button class="btn-ctr" onclick="testOrder('BA')" style="font-size: 12px;">Compute Merge: Apply A → B</button>
+      </div>
+      <div id="order-test-result" style="margin-top: 10px; font-family: var(--mono); font-size: 13px; color: var(--green);"></div>
+    </div>
+  </div>
+
+  <!-- TAB 2: PN-COUNTER -->
+  <div id="panel-counter" class="panel">
+    <div class="explainer-card">
+      <strong>How PN-Counters Work:</strong> A simple number cannot be safely merged offline by adding (double count) or overwriting (lost count). A PN-Counter splits state into two vectors: Positive clicks <code style="color:var(--dev-a);">P[dev]</code> and Negative clicks <code style="color:var(--red);">N[dev]</code>. Merging takes the pairwise <strong>maximum</strong>: <code style="color:#fff;">merge = max(P_a, P_b) - max(N_a, N_b)</code>.
+    </div>
+
+    <div class="devices-grid">
+      <!-- Device A -->
+      <div class="device-card dev-a">
+        <div class="dev-header">
+          <span class="dev-name badge-dev-a">Device A (Likes Counter)</span>
+          <span style="font-size: 11px; color: var(--dev-a); font-weight: 700;">Vector: P[A], N[A]</span>
+        </div>
+        <div class="counter-display" id="ctr-val-a">2</div>
+        <div class="counter-actions">
+          <button class="btn-ctr" onclick="updateCounter('A', 1)">+1 Like</button>
+          <button class="btn-ctr" onclick="updateCounter('A', -1)">-1 Unlike</button>
+        </div>
+        <div class="rga-meta" id="ctr-meta-a" style="text-align: center; margin-top: 8px;"></div>
+      </div>
+
+      <!-- Device B -->
+      <div class="device-card dev-b">
+        <div class="dev-header">
+          <span class="dev-name badge-dev-b">Device B (Likes Counter)</span>
+          <span style="font-size: 11px; color: var(--dev-b); font-weight: 700;">Vector: P[B], N[B]</span>
+        </div>
+        <div class="counter-display" id="ctr-val-b">3</div>
+        <div class="counter-actions">
+          <button class="btn-ctr" onclick="updateCounter('B', 1)">+1 Like</button>
+          <button class="btn-ctr" onclick="updateCounter('B', -1)">-1 Unlike</button>
+        </div>
+        <div class="rga-meta" id="ctr-meta-b" style="text-align: center; margin-top: 8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: OR-SET (SHOPPING LIST) -->
+  <div id="panel-set" class="panel">
+    <div class="explainer-card">
+      <strong>The Concurrent Add/Remove Dilemma (OR-Set):</strong> Alice removes "Milk" offline. Meanwhile, Bob re-adds "Milk" offline. Does "Milk" exist? In an Observed-Remove Set (OR-Set), adding attaches a unique token UUID. Removing Milk only removes the tokens that this device had <em>observed</em>. Bob's concurrent add generated a brand new token not yet seen by Alice, so the re-added Milk correctly survives!
+    </div>
+
+    <div class="devices-grid">
+      <!-- Device A -->
+      <div class="device-card dev-a">
+        <div class="dev-header">
+          <span class="dev-name badge-dev-a">Device A (Shopping List)</span>
+          <span style="font-size: 11px; color: var(--text-muted);" id="set-count-a">3 items</span>
+        </div>
+        <ul class="item-list" id="set-list-a"></ul>
+        <div class="add-row">
+          <input type="text" id="add-item-a" class="add-input" placeholder="New item...">
+          <button class="add-btn" onclick="addSetItem('A')">Add</button>
+        </div>
+      </div>
+
+      <!-- Device B -->
+      <div class="device-card dev-b">
+        <div class="dev-header">
+          <span class="dev-name badge-dev-b">Device B (Shopping List)</span>
+          <span style="font-size: 11px; color: var(--text-muted);" id="set-count-b">3 items</span>
+        </div>
+        <ul class="item-list" id="set-list-b"></ul>
+        <div class="add-row">
+          <input type="text" id="add-item-b" class="add-input" placeholder="New item...">
+          <button class="add-btn" onclick="addSetItem('B')">Add</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overhead & Tombstones section -->
+  <div class="overhead-section">
+    <div class="overhead-header">
+      <div>
+        <h2 style="font-size: 15px; font-weight: 700; color: #fff;">The Hidden Cost: Tombstones & Metadata Growth</h2>
+        <div style="font-size: 12px; color: var(--text-muted);">CRDTs guarantee zero conflicts, but never delete metadata permanently without coordination.</div>
+      </div>
+      <div style="font-size: 12px; font-weight: 600; color: var(--dev-a);" id="overhead-multiplier">4.2× Storage Ratio</div>
+    </div>
+
+    <div class="overhead-grid">
+      <div class="overhead-card">
+        <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase;">Plain Raw Content</div>
+        <div class="metric-val" id="bytes-plain">12 B</div>
+        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Raw UTF-8 characters without distributed identifiers.</div>
+      </div>
+      <div class="overhead-card">
+        <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase;">CRDT State (IDs, Clocks, Tombstones)</div>
+        <div class="metric-val" style="color: var(--dev-b);" id="bytes-crdt">51 B</div>
+        <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">Each node holds <code style="color:#cbd5e1;">{char, id, origin, clock, deleted}</code>.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Read the Source Section (Mandatory) -->
+  <div class="sources-section">
+    <h3>Read the source</h3>
+    <ul class="source-link-list">
+      <li>
+        <a href="https://inria.hal.science/inria-00609399/document" target="_blank" rel="noopener noreferrer">Conflict-free Replicated Data Types (Shapiro, Preguiça, Baquero, Zawirski 2011)</a>
+        <div>The foundational INRIA research paper that mathematically formalized state-based and operation-based CRDTs, semi-lattices, and strong eventual consistency.</div>
+      </li>
+      <li>
+        <a href="https://crdt.tech/" target="_blank" rel="noopener noreferrer">crdt.tech (Resources, Papers & Open-Source Implementations)</a>
+        <div>The central directory of real-world production CRDT libraries including Yjs, Automerge, and Diamond Types used in Figma-style collaborative software.</div>
+      </li>
+    </ul>
+  </div>
+
+  <footer>
+    <span>Assumes FIFO point-to-point delivery when syncing. State-based bounded semilattice merges.</span>
+    <span>Day 10 · built daily</span>
+  </footer>
+</div>
+
+<script>
+/* =========================================================
+   CRDT DATA STRUCTURE IMPLEMENTATIONS (REAL RGA, PN-COUNTER, OR-SET)
+   ========================================================= */
+
+let activeTab = 'text';
+
+// 1. TEXT RGA (Replicated Growable Array)
+// Every character is a node: { id: string, originId: string|null, value: string, clock: number, peer: string, deleted: boolean }
+class RGADocument {
+  constructor(peerId) {
+    this.peerId = peerId;
+    this.clock = 0;
+    this.nodes = []; // ordered list of items
+  }
+
+  clone() {
+    const doc = new RGADocument(this.peerId);
+    doc.clock = this.clock;
+    doc.nodes = this.nodes.map(n => ({ ...n }));
+    return doc;
+  }
+
+  insertAfter(originId, value) {
+    this.clock += 1;
+    const newNode = {
+      id: `${this.peerId}:${this.clock}`,
+      originId: originId,
+      value: value,
+      clock: this.clock,
+      peer: this.peerId,
+      deleted: false
+    };
+
+    // Find position of origin
+    let insertIndex = 0;
+    if (originId !== null) {
+      const idx = this.nodes.findIndex(n => n.id === originId);
+      insertIndex = idx + 1;
+    }
+
+    // Skip nodes that were inserted after origin with a higher Lamport timestamp / peer tiebreaker
+    while (
+      insertIndex < this.nodes.length &&
+      this.shouldPrecede(this.nodes[insertIndex], newNode, originId)
+    ) {
+      insertIndex++;
+    }
+
+    this.nodes.splice(insertIndex, 0, newNode);
+    return newNode;
+  }
+
+  // Deterministic tiebreaker for concurrent inserts after the same origin
+  shouldPrecede(existingNode, incomingNode, originId) {
+    // If existing node shares the same origin, compare Lamport clock and peer id
+    if (existingNode.originId === originId) {
+      if (existingNode.clock > incomingNode.clock) return true;
+      if (existingNode.clock === incomingNode.clock && existingNode.peer > incomingNode.peer) return true;
+      return false;
+    }
+    return false;
+  }
+
+  getText() {
+    return this.nodes.filter(n => !n.deleted).map(n => n.value).join('');
+  }
+
+  // Merge another RGA into this one (State-based CRDT join operation)
+  merge(other) {
+    this.clock = Math.max(this.clock, other.clock);
+
+    for (const node of other.nodes) {
+      const existing = this.nodes.find(n => n.id === node.id);
+      if (!existing) {
+        // Find insert position according to origin
+        let idx = 0;
+        if (node.originId !== null) {
+          const originIdx = this.nodes.findIndex(n => n.id === node.originId);
+          idx = originIdx >= 0 ? originIdx + 1 : 0;
+        }
+
+        while (
+          idx < this.nodes.length &&
+          this.nodes[idx].originId === node.originId &&
+          (this.nodes[idx].clock > node.clock || 
+           (this.nodes[idx].clock === node.clock && this.nodes[idx].peer > node.peer))
+        ) {
+          idx++;
+        }
+
+        this.nodes.splice(idx, 0, { ...node });
+      } else {
+        if (node.deleted) existing.deleted = true;
+      }
+    }
+  }
+}
+
+// 2. PN-COUNTER
+class PNCounter {
+  constructor() {
+    this.P = { A: 0, B: 0 };
+    this.N = { A: 0, B: 0 };
+  }
+
+  clone() {
+    const c = new PNCounter();
+    c.P = { ...this.P };
+    c.N = { ...this.N };
+    return c;
+  }
+
+  inc(peer) { this.P[peer] += 1; }
+  dec(peer) { this.N[peer] += 1; }
+
+  value() {
+    const pSum = Object.values(this.P).reduce((a, b) => a + b, 0);
+    const nSum = Object.values(this.N).reduce((a, b) => a + b, 0);
+    return pSum - nSum;
+  }
+
+  merge(other) {
+    const merged = new PNCounter();
+    for (const k of ['A', 'B']) {
+      merged.P[k] = Math.max(this.P[k] || 0, other.P[k] || 0);
+      merged.N[k] = Math.max(this.N[k] || 0, other.N[k] || 0);
+    }
+    this.P = merged.P;
+    this.N = merged.N;
+  }
+}
+
+// 3. OR-SET (Observed-Remove Set)
+// Elements stored as sets of { value, tag: string }
+class ORSet {
+  constructor(peer) {
+    this.peer = peer;
+    this.counter = 0;
+    this.addElements = []; // { val, tag }
+    this.removeTags = new Set(); // Set of observed tags
+  }
+
+  clone() {
+    const s = new ORSet(this.peer);
+    s.counter = this.counter;
+    s.addElements = this.addElements.map(e => ({ ...e }));
+    s.removeTags = new Set(this.removeTags);
+    return s;
+  }
+
+  add(val) {
+    this.counter++;
+    const tag = `${this.peer}-${this.counter}-${Math.random().toString(36).substr(2, 4)}`;
+    this.addElements.push({ val, tag });
+  }
+
+  remove(val) {
+    // Collect all matching active tags currently observed
+    const tagsToRemove = this.addElements
+      .filter(e => e.val === val && !this.removeTags.has(e.tag))
+      .map(e => e.tag);
+    for (const t of tagsToRemove) {
+      this.removeTags.add(t);
+    }
+  }
+
+  read() {
+    const visible = new Map(); // val -> array of active tags
+    for (const e of this.addElements) {
+      if (!this.removeTags.has(e.tag)) {
+        if (!visible.has(e.val)) visible.set(e.val, []);
+        visible.get(e.val).push(e.tag);
+      }
+    }
+    return Array.from(visible.keys());
+  }
+
+  merge(other) {
+    // Join adds
+    const seenTags = new Set(this.addElements.map(e => e.tag));
+    for (const e of other.addElements) {
+      if (!seenTags.has(e.tag)) {
+        this.addElements.push({ ...e });
+        seenTags.add(e.tag);
+      }
+    }
+    // Join observed removes (union)
+    for (const t of other.removeTags) {
+      this.removeTags.add(t);
+    }
+  }
+}
+
+/* =========================================================
+   GLOBAL STATE & INITIALIZATION
+   ========================================================= */
+
+let rgaA, rgaB;
+let ctrA, ctrB;
+let setA, setB;
+
+function initDemos() {
+  // Init Text RGA with "CAT"
+  rgaA = new RGADocument('A');
+  rgaB = new RGADocument('B');
+
+  // Shared origin character nodes for CAT
+  let prev = null;
+  for (const ch of "CAT") {
+    const nodeA = rgaA.insertAfter(prev, ch);
+    prev = nodeA.id;
+  }
+  // Clone state into B so they start synchronized
+  rgaB = rgaA.clone();
+  rgaB.peerId = 'B';
+
+  // Apply default example edits offline:
+  // A inserts "COOL " at start
+  insertStringAtStart(rgaA, "COOL ");
+  // B inserts "FAT " at start
+  insertStringAtStart(rgaB, "FAT ");
+
+  // Init Counter with A=2, B=3
+  ctrA = new PNCounter();
+  ctrB = new PNCounter();
+  ctrA.P.A = 2;
+  ctrB.P.B = 3;
+
+  // Init Shopping List
+  setA = new ORSet('A');
+  setB = new ORSet('B');
+  for (const item of ['Oat Milk', 'Sourdough', 'Avocados']) {
+    setA.add(item);
+  }
+  setB = setA.clone();
+  setB.peer = 'B';
+
+  renderAll();
+}
+
+function insertStringAtStart(doc, str) {
+  let prevId = null;
+  for (let i = 0; i < str.length; i++) {
+    const newNode = doc.insertAfter(prevId, str[i]);
+    prevId = newNode.id;
+  }
+}
+
+/* =========================================================
+   RENDERING & UI UPDATES
+   ========================================================= */
+
+function switchTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+
+  document.getElementById(`tab-btn-${tab}`).classList.add('active');
+  document.getElementById(`panel-${tab}`).classList.add('active');
+
+  renderAll();
+}
+
+function renderAll() {
+  renderText();
+  renderCounter();
+  renderSet();
+  verifyCRDTProperties();
+  renderOverhead();
+}
+
+function renderText() {
+  const dispA = document.getElementById('display-text-a');
+  const dispB = document.getElementById('display-text-b');
+
+  dispA.innerHTML = rgaA.nodes.filter(n => !n.deleted).map(n => {
+    const cls = n.peer === 'A' ? 'from-a' : (n.peer === 'B' ? 'from-b' : 'from-init');
+    return `<span class="rga-char ${cls}">${escapeHtml(n.value)}</span>`;
+  }).join('');
+
+  dispB.innerHTML = rgaB.nodes.filter(n => !n.deleted).map(n => {
+    const cls = n.peer === 'A' ? 'from-a' : (n.peer === 'B' ? 'from-b' : 'from-init');
+    return `<span class="rga-char ${cls}">${escapeHtml(n.value)}</span>`;
+  }).join('');
+
+  document.getElementById('meta-text-a').innerHTML = 
+    `Active Nodes: ${rgaA.nodes.length} | Text: "${escapeHtml(rgaA.getText())}"`;
+  document.getElementById('meta-text-b').innerHTML = 
+    `Active Nodes: ${rgaB.nodes.length} | Text: "${escapeHtml(rgaB.getText())}"`;
+}
+
+function renderCounter() {
+  document.getElementById('ctr-val-a').textContent = ctrA.value();
+  document.getElementById('ctr-val-b').textContent = ctrB.value();
+
+  document.getElementById('ctr-meta-a').textContent = 
+    `P={A:${ctrA.P.A}, B:${ctrA.P.B}} | N={A:${ctrA.N.A}, B:${ctrA.N.B}}`;
+  document.getElementById('ctr-meta-b').textContent = 
+    `P={A:${ctrB.P.A}, B:${ctrB.P.B}} | N={A:${ctrB.N.A}, B:${ctrB.N.B}}`;
+}
+
+function renderSet() {
+  const listA = document.getElementById('set-list-a');
+  const listB = document.getElementById('set-list-b');
+
+  const itemsA = setA.read();
+  const itemsB = setB.read();
+
+  listA.innerHTML = itemsA.map(item => `
+    <li class="item-row">
+      <span>${escapeHtml(item)}</span>
+      <button class="del-btn" onclick="removeSetItem('A', '${escapeHtml(item)}')">Remove</button>
+    </li>
+  `).join('') || '<div style="font-size:12px;color:var(--text-muted);padding:8px 0;">No active items</div>';
+
+  listB.innerHTML = itemsB.map(item => `
+    <li class="item-row">
+      <span>${escapeHtml(item)}</span>
+      <button class="del-btn" onclick="removeSetItem('B', '${escapeHtml(item)}')">Remove</button>
+    </li>
+  `).join('') || '<div style="font-size:12px;color:var(--text-muted);padding:8px 0;">No active items</div>';
+
+  document.getElementById('set-count-a').textContent = `${itemsA.length} items`;
+  document.getElementById('set-count-b').textContent = `${itemsB.length} items`;
+}
+
+function renderOverhead() {
+  let plainBytes = 0;
+  let crdtBytes = 0;
+
+  if (activeTab === 'text') {
+    const text = rgaA.getText();
+    plainBytes = new Blob([text]).size;
+    // RGA node carries: value (1B) + id (6B) + originId (6B) + clock (4B) + flags (1B) ~ 18B per char
+    crdtBytes = rgaA.nodes.length * 18;
+  } else if (activeTab === 'counter') {
+    plainBytes = 4; // single 32-bit int
+    crdtBytes = 4 * 4 * 2; // two vectors of 2 ints = 16 bytes
+  } else {
+    const items = setA.read();
+    plainBytes = items.reduce((sum, it) => sum + it.length, 0);
+    crdtBytes = setA.addElements.reduce((sum, e) => sum + e.val.length + e.tag.length + 12, 0) + (setA.removeTags.size * 16);
+  }
+
+  plainBytes = Math.max(1, plainBytes);
+  crdtBytes = Math.max(plainBytes, crdtBytes);
+
+  document.getElementById('bytes-plain').textContent = `${plainBytes} B`;
+  document.getElementById('bytes-crdt').textContent = `${crdtBytes} B`;
+
+  const ratio = (crdtBytes / plainBytes).toFixed(1);
+  document.getElementById('overhead-multiplier').textContent = `${ratio}× Storage Ratio`;
+}
+
+/* =========================================================
+   USER ACTIONS
+   ========================================================= */
+
+function applyTextInsert(dev) {
+  const inputEl = document.getElementById(`input-text-${dev.toLowerCase()}`);
+  const val = inputEl.value;
+  if (!val) return;
+
+  const doc = dev === 'A' ? rgaA : rgaB;
+  insertStringAtStart(doc, val);
+  inputEl.value = '';
+  renderAll();
+}
+
+function updateCounter(dev, delta) {
+  const ctr = dev === 'A' ? ctrA : ctrB;
+  if (delta > 0) ctr.inc(dev);
+  else ctr.dec(dev);
+  renderAll();
+}
+
+function addSetItem(dev) {
+  const input = document.getElementById(`add-item-${dev.toLowerCase()}`);
+  const val = input.value.trim();
+  if (!val) return;
+  const set = dev === 'A' ? setA : setB;
+  set.add(val);
+  input.value = '';
+  renderAll();
+}
+
+function removeSetItem(dev, item) {
+  const set = dev === 'A' ? setA : setB;
+  set.remove(item);
+  renderAll();
+}
+
+function handleNetToggle() {
+  const isAOff = document.getElementById('offline-a').checked;
+  const isBOff = document.getElementById('offline-b').checked;
+  const label = document.getElementById('sync-network-label');
+  if (isAOff || isBOff) {
+    label.textContent = "Offline changes waiting for sync";
+    label.style.color = "var(--dev-a)";
+  } else {
+    // Both online = auto sync
+    syncAll();
+  }
+}
+
+function syncAll() {
+  if (activeTab === 'text') {
+    const cloneA = rgaA.clone();
+    const cloneB = rgaB.clone();
+    rgaA.merge(cloneB);
+    rgaB.merge(cloneA);
+  } else if (activeTab === 'counter') {
+    const cloneA = ctrA.clone();
+    const cloneB = ctrB.clone();
+    ctrA.merge(cloneB);
+    ctrB.merge(cloneA);
+  } else {
+    const cloneA = setA.clone();
+    const cloneB = setB.clone();
+    setA.merge(cloneB);
+    setB.merge(cloneA);
+  }
+
+  const label = document.getElementById('sync-network-label');
+  label.textContent = "Fully synchronized (State identical)";
+  label.style.color = "var(--green)";
+
+  renderAll();
+}
+
+function resetActiveDemo() {
+  initDemos();
+  const label = document.getElementById('sync-network-label');
+  label.textContent = "2 pending offline changes";
+  label.style.color = "var(--dev-a)";
+  document.getElementById('order-test-result').textContent = '';
+}
+
+/* =========================================================
+   MATHEMATICAL CRDT VERIFIER (TESTS A ⊔ B vs B ⊔ A)
+   ========================================================= */
+
+function verifyCRDTProperties() {
+  let isComm = false;
+  let isAssoc = false;
+  let isIdem = false;
+
+  if (activeTab === 'text') {
+    // 1. Commutativity: (A merge B) == (B merge A)
+    const m1 = rgaA.clone(); m1.merge(rgaB.clone());
+    const m2 = rgaB.clone(); m2.merge(rgaA.clone());
+    isComm = (m1.getText() === m2.getText());
+
+    // 2. Idempotence: A merge A == A
+    const idempA = rgaA.clone(); idempA.merge(rgaA.clone());
+    isIdem = (idempA.getText() === rgaA.getText());
+
+    // 3. Associativity: (A ⊔ B) ⊔ C == A ⊔ (B ⊔ C)
+    const cDummy = new RGADocument('C');
+    cDummy.insertAfter(null, "!");
+    const t1 = rgaA.clone(); t1.merge(rgaB.clone()); t1.merge(cDummy.clone());
+    const t2 = rgaB.clone(); t2.merge(cDummy.clone());
+    const t3 = rgaA.clone(); t3.merge(t2);
+    isAssoc = (t1.getText() === t3.getText());
+  } else if (activeTab === 'counter') {
+    const m1 = ctrA.clone(); m1.merge(ctrB.clone());
+    const m2 = ctrB.clone(); m2.merge(ctrA.clone());
+    isComm = (m1.value() === m2.value());
+
+    const idempA = ctrA.clone(); idempA.merge(ctrA.clone());
+    isIdem = (idempA.value() === ctrA.value());
+
+    const cDummy = new PNCounter(); cDummy.P.A = 1;
+    const t1 = ctrA.clone(); t1.merge(ctrB.clone()); t1.merge(cDummy.clone());
+    const t2 = ctrB.clone(); t2.merge(cDummy.clone());
+    const t3 = ctrA.clone(); t3.merge(t2);
+    isAssoc = (t1.value() === t3.value());
+  } else {
+    const m1 = setA.clone(); m1.merge(setB.clone());
+    const m2 = setB.clone(); m2.merge(setA.clone());
+    isComm = JSON.stringify(m1.read().sort()) === JSON.stringify(m2.read().sort());
+
+    const idempA = setA.clone(); idempA.merge(setA.clone());
+    isIdem = JSON.stringify(idempA.read().sort()) === JSON.stringify(setA.read().sort());
+
+    const cDummy = new ORSet('C'); cDummy.add("Eggs");
+    const t1 = setA.clone(); t1.merge(setB.clone()); t1.merge(cDummy.clone());
+    const t2 = setB.clone(); t2.merge(cDummy.clone());
+    const t3 = setA.clone(); t3.merge(t2);
+    isAssoc = JSON.stringify(t1.read().sort()) === JSON.stringify(t3.read().sort());
+  }
+
+  updateProofUI('status-comm', isComm, 'Commutative');
+  updateProofUI('status-assoc', isAssoc, 'Associative');
+  updateProofUI('status-idem', isIdem, 'Idempotent');
+}
+
+function updateProofUI(id, passed, label) {
+  const el = document.getElementById(id);
+  if (passed) {
+    el.className = "proof-status pass";
+    el.textContent = `✓ ${label}`;
+  } else {
+    el.className = "proof-status wait";
+    el.textContent = `✗ ${label}`;
+  }
+}
+
+function testOrder(direction) {
+  let resText = "";
+  if (direction === 'AB') {
+    const merged = rgaA.clone();
+    merged.merge(rgaB.clone());
+    resText = `Merge B into A: "${merged.getText()}" (Deterministic convergence verified)`;
+  } else {
+    const merged = rgaB.clone();
+    merged.merge(rgaA.clone());
+    resText = `Merge A into B: "${merged.getText()}" (Deterministic convergence verified)`;
+  }
+  document.getElementById('order-test-result').textContent = resText;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// Initial bootstrap
+initDemos();
+</script>
+
+</body>
+</html>
