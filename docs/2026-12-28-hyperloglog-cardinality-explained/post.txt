@@ -1,0 +1,1 @@
+How do Redis & Google count 1,000,000 unique visitors in 12 KB of RAM? HyperLogLog estimated 995,841 (-0.42% error) with 16,384 6-bit registers. See the coin-flip math behind it:

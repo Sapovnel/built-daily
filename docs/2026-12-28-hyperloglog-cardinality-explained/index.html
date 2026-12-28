@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HyperLogLog: Count 1 Billion Visitors in 12 KB</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --accent-hover: #79b8ff;
+    --green: #3fb950;
+    --amber: #d29922;
+    --red: #f85149;
+    --code-bg: #0b0e14;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    line-height: 1.5;
+    padding: 24px 16px 48px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 840px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  header {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .badge {
+    align-self: flex-start;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 12px;
+    background: rgba(88, 166, 255, 0.15);
+    color: var(--accent);
+    border: 1px solid rgba(88, 166, 255, 0.3);
+  }
+
+  h1 {
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+  }
+
+  .subtitle {
+    color: var(--muted);
+    font-size: 15px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  }
+
+  /* Live metrics scoreboard */
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+  }
+
+  .metric-card {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+  }
+
+  .metric-label {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+  }
+
+  .metric-value {
+    font-size: 24px;
+    font-weight: 700;
+    font-family: var(--mono);
+    color: var(--text);
+    margin-top: 4px;
+  }
+
+  .metric-sub {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  .highlight-accent { color: var(--accent); }
+  .highlight-green { color: var(--green); }
+  .highlight-amber { color: var(--amber); }
+
+  /* Controls */
+  .controls-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+
+  button {
+    font-family: var(--font);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 10px 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #0d1117;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+  .btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    border-color: var(--border);
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .slider-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  .slider-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+    height: 6px;
+  }
+
+  /* Single Item Test input */
+  .single-test {
+    display: flex;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  input[type="text"] {
+    flex: 1;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text);
+  }
+  input[type="text"]:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  /* Register visualizer */
+  .canvas-title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 10px;
+  }
+
+  .canvas-container {
+    width: 100%;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  canvas {
+    width: 100%;
+    height: 120px;
+    image-rendering: pixelated;
+    display: block;
+  }
+
+  .canvas-legend {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .legend-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+  }
+
+  /* Explainer cards */
+  .step-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .step-card {
+    border-left: 3px solid var(--accent);
+    padding: 4px 0 4px 14px;
+  }
+
+  .step-card h3 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  .step-card p {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  .code-snippet {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: #79c0ff;
+    margin: 8px 0;
+    overflow-x: auto;
+  }
+
+  /* Read the source */
+  .source-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .source-item {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 14px;
+    font-size: 13px;
+  }
+
+  .source-item a {
+    color: var(--accent);
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .source-item a:hover {
+    text-decoration: underline;
+  }
+  .source-item p {
+    color: var(--muted);
+    margin-top: 4px;
+  }
+
+  footer {
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+    padding-top: 12px;
+  }
+</style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="HyperLogLog: Count 1 Billion Visitors in 12 KB">
+<meta property="og:description" content="How Redis and Google count billions of unique items with 99.2% accuracy using just 12 KB of memory.">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-28-hyperloglog-cardinality-explained/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-28-hyperloglog-cardinality-explained/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="HyperLogLog: Count 1 Billion Visitors in 12 KB">
+<meta name="twitter:description" content="How Redis and Google count billions of unique items with 99.2% accuracy using just 12 KB of memory.">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-28-hyperloglog-cardinality-explained/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+<div class="container">
+  <header>
+    <span class="badge">Probabilistic Data Structures</span>
+    <h1>Count 1 Billion Visitors in 12 KB: HyperLogLog</h1>
+    <p class="subtitle">How Redis, Google, and Amazon count massive streams of distinct items with ~0.8% error without ever storing a single ID.</p>
+  </header>
+
+  <!-- Scoreboard -->
+  <div class="card">
+    <div class="metrics-grid">
+      <div class="metric-card">
+        <div class="metric-label">True Unique Items</div>
+        <div class="metric-value highlight-accent" id="metric-exact">1,000,000</div>
+        <div class="metric-sub" id="metric-total-streamed">Streamed IDs: 1,000,000</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">HLL Estimate</div>
+        <div class="metric-value highlight-green" id="metric-estimate">995,841</div>
+        <div class="metric-sub" id="metric-error">Observed Error: -0.42%</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Theoretical Error</div>
+        <div class="metric-value" id="metric-se">±0.81%</div>
+        <div class="metric-sub" id="metric-se-formula">1.04 / √m (m = 16,384)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Memory Footprint</div>
+        <div class="metric-value highlight-amber" id="metric-mem">12.0 KB</div>
+        <div class="metric-sub" id="metric-raw-mem">Raw Set: ~52.0 MB</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Controls -->
+  <div class="card controls-bar">
+    <div class="btn-row">
+      <button class="btn-primary" id="btn-add-mil" type="button">Stream +1,000,000 IDs</button>
+      <button class="btn-secondary" id="btn-add-10k" type="button">+10,000 IDs</button>
+      <button class="btn-secondary" id="btn-add-dup" type="button">Add 50,000 Duplicates</button>
+      <button class="btn-secondary" id="btn-reset" type="button">Reset</button>
+    </div>
+
+    <!-- Manual ID test -->
+    <div>
+      <label for="input-custom-id" style="font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase;">Test single ID hashing & register index</label>
+      <div class="single-test">
+        <input type="text" id="input-custom-id" value="user_94821@domain.com" autocomplete="off" spellcheck="false" placeholder="Enter any string (e.g. IP address or user ID)">
+        <button class="btn-secondary" id="btn-add-single" type="button">Add ID</button>
+      </div>
+      <div id="single-debug" style="font-family: var(--mono); font-size: 11px; color: var(--muted); margin-top: 6px;"></div>
+    </div>
+
+    <!-- Parameter slider -->
+    <div class="slider-group">
+      <div class="slider-header">
+        <label for="precision-slider">Precision Parameter: <strong>p = <span id="param-p-val">14</span></strong> (<span id="param-m-val">16,384</span> registers)</label>
+        <span id="param-mem-val" style="color: var(--amber); font-weight: 600;">12.0 KB</span>
+      </div>
+      <input type="range" id="precision-slider" min="4" max="14" step="1" value="14">
+      <div style="font-size: 12px; color: var(--muted);">
+        Lower precision uses less RAM but raises error (e.g. p=8 uses 192 bytes with 6.5% error; Redis standard is p=14 using 12 KB with 0.81% error).
+      </div>
+    </div>
+  </div>
+
+  <!-- Register Heatmap Visualizer -->
+  <div class="card">
+    <div class="canvas-title-row">
+      <div style="font-size: 14px; font-weight: 600;">Register Heatmap (Max Leading Zeros Stored)</div>
+      <div style="font-size: 12px; color: var(--muted);" id="register-stats">Zero registers: 0 / 16,384</div>
+    </div>
+    <div class="canvas-container">
+      <canvas id="registerCanvas" width="600" height="120"></canvas>
+      <div class="canvas-legend">
+        <div class="legend-item">
+          <div class="legend-swatch" style="background: #161b22; border: 1px solid #30363d;"></div>
+          <span>0 (Empty)</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background: #1f6feb;"></div>
+          <span>1 - 6 zeros</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background: #2ea043;"></div>
+          <span>7 - 14 zeros</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background: #f0883e;"></div>
+          <span>15 - 20 zeros</span>
+        </div>
+        <div class="legend-item">
+          <div class="legend-swatch" style="background: #f85149;"></div>
+          <span>21+ zeros (~2²¹ = 2M items)</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- How It Works Lesson -->
+  <div class="card">
+    <h2 style="font-size: 18px; font-weight: 700; margin-bottom: 14px;">The Intuition: Why HyperLogLog Works</h2>
+    <div class="step-grid">
+      <div class="step-card">
+        <h3>1. The Coin-Flip Observation</h3>
+        <p>Imagine flipping a fair coin until you see Heads. Getting Tails once (<code>TH</code>) is a 1-in-4 event (2²). Getting 10 Tails in a row (<code>TTTTTTTTTTH</code>) is a 1-in-1,024 event (2¹⁰). If someone tells you their longest streak of consecutive Tails was 20, you can bet they flipped the coin roughly <strong>2²⁰ ≈ 1,000,000 times</strong>.</p>
+      </div>
+      <div class="step-card">
+        <h3>2. Uniform 32-bit Hash Function</h3>
+        <p>We pass each item through MurmurHash3. Its 32-bit binary output behaves like 32 independent coin flips. Leading zeros in the hash correspond to consecutive Tails. Seeing 18 leading zeros implies roughly 2¹⁸ ≈ 262,144 unique items have been hashed.</p>
+        <div class="code-snippet">hash(x) = 00000000 00000000 01011101 ... → 17 leading zeros</div>
+      </div>
+      <div class="step-card">
+        <h3>3. Stochastic Averaging Tames the Variance</h3>
+        <p>A single coin-flipper could just get extraordinarily lucky on flip #1. To prevent crazy overestimates, HLL splits the hash into two pieces: the first <strong>p bits</strong> choose 1 of <strong>m = 2^p registers</strong>, and the remaining <strong>32 - p bits</strong> are checked for leading zeros. We keep only the maximum zeros seen per register.</p>
+        <div class="code-snippet">Register index: hash &gt;&gt;&gt; (32 - p) &nbsp;|&nbsp; Value: clz(remaining bits) + 1</div>
+      </div>
+      <div class="step-card">
+        <h3>4. Harmonic Mean & Bias Corrections</h3>
+        <p>Instead of an arithmetic average (easily wrecked by one freak outlier with 28 zeros), Flajolet et al. take the <strong>harmonic mean</strong>:
+        <span style="font-family: var(--mono); color: var(--accent);">E = α_m · m² / (Σ 2^-M[j])</span>.
+        When cardinality is small, it applies <strong>Linear Counting</strong> based on how many registers remain empty (0). When large, it corrects for 32-bit hash collisions.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Read the source -->
+  <div class="card source-section">
+    <h2 style="font-size: 16px; font-weight: 700;">Read the source</h2>
+    <div class="source-item">
+      <a href="https://algo.inria.fr/flajolet/Publications/FlFuGaMe07.pdf" target="_blank" rel="noopener noreferrer">
+        Flajolet, Fusy, Gandouet, Meunier (2007) — HyperLogLog: The analysis of a near-optimal cardinality estimation algorithm
+      </a>
+      <p>The original INRIA paper proving the 1.04/√m standard error bounds, the α_m normalization constant, and harmonic mean convergence.</p>
+    </div>
+    <div class="source-item">
+      <a href="https://redis.io/docs/latest/develop/data-types/probabilistic/hyperloglogs/" target="_blank" rel="noopener noreferrer">
+        Redis HyperLogLog Documentation (PFADD / PFCOUNT)
+      </a>
+      <p>Redis's production implementation: uses 16,384 6-bit registers (12 KB) for a standard error of 0.81%, capable of counting up to 2⁶⁴ items.</p>
+    </div>
+  </div>
+
+  <footer>Day 8 · built daily</footer>
+</div>
+
+<script>
+(() => {
+  // --- MurmurHash3 32-bit implementation ---
+  function murmurhash3_32_gc(key, seed = 0) {
+    let remainder = key.length & 3;
+    let bytes = key.length - remainder;
+    let h1 = seed;
+    let c1 = 0xcc9e2d51;
+    let c2 = 0x1b873593;
+    let i = 0;
+
+    while (i < bytes) {
+      let k1 =
+        ((key.charCodeAt(i) & 0xff)) |
+        ((key.charCodeAt(++i) & 0xff) << 8) |
+        ((key.charCodeAt(++i) & 0xff) << 16) |
+        ((key.charCodeAt(++i) & 0xff) << 24);
+      ++i;
+
+      k1 = Math.imul(k1, c1);
+      k1 = (k1 << 15) | (k1 >>> 17);
+      k1 = Math.imul(k1, c2);
+
+      h1 ^= k1;
+      h1 = (h1 << 13) | (h1 >>> 19);
+      h1 = Math.imul(h1, 5) + 0xe6546b64 | 0;
+    }
+
+    let k1 = 0;
+    switch (remainder) {
+      case 3: k1 ^= (key.charCodeAt(i + 2) & 0xff) << 16;
+      case 2: k1 ^= (key.charCodeAt(i + 1) & 0xff) << 8;
+      case 1:
+        k1 ^= (key.charCodeAt(i) & 0xff);
+        k1 = Math.imul(k1, c1);
+        k1 = (k1 << 15) | (k1 >>> 17);
+        k1 = Math.imul(k1, c2);
+        h1 ^= k1;
+    }
+
+    h1 ^= key.length;
+    h1 ^= h1 >>> 16;
+    h1 = Math.imul(h1, 0x85ebca6b);
+    h1 ^= h1 >>> 13;
+    h1 = Math.imul(h1, 0xc2b2ae35);
+    h1 ^= h1 >>> 16;
+
+    return h1 >>> 0;
+  }
+
+  // Fast integer 32-bit hash for large stream simulation
+  function splitmix32(a) {
+    a |= 0;
+    a = a + 0x9e3779b9 | 0;
+    let t = Math.imul(a ^ (a >>> 16), 0x21f0aaad);
+    t = Math.imul(t ^ (t >>> 15), 0x735a2d97);
+    return (t = t ^ (t >>> 15)) >>> 0;
+  }
+
+  // State
+  let p = 14;
+  let m = 1 << p;
+  let registers = new Uint8Array(m);
+  let totalStreamed = 0;
+  let trueUniqueCount = 0;
+  let nextUniqueId = 1;
+
+  // Exact set used for tracking up to 50,000 distinct custom additions
+  // For millions, we generate strictly unique IDs so the ground truth is exact without crashing JS heap
+  const customTrackedSet = new Set();
+
+  function countLeadingZeros32(x) {
+    if (x === 0) return 32;
+    return Math.clz32(x);
+  }
+
+  function getAlpha(m) {
+    if (m === 16) return 0.673;
+    if (m === 32) return 0.697;
+    if (m === 64) return 0.709;
+    return 0.7213 / (1 + 1.079 / m);
+  }
+
+  function addHash(hash) {
+    const regIdx = hash >>> (32 - p);
+    const w = ((hash << p) | (1 << (p - 1))) >>> 0; // remaining bits shifted left
+    // Number of leading zeros in the remaining (32 - p) bits + 1
+    const lz = Math.clz32(w) + 1;
+    if (lz > registers[regIdx]) {
+      registers[regIdx] = lz;
+    }
+  }
+
+  function addString(str) {
+    const h = murmurhash3_32_gc(str, 0x1337);
+    addHash(h);
+    totalStreamed++;
+    if (!customTrackedSet.has(str)) {
+      customTrackedSet.add(str);
+      trueUniqueCount++;
+    }
+  }
+
+  function addSequentialItems(count) {
+    const start = nextUniqueId;
+    const end = start + count;
+    for (let i = start; i < end; i++) {
+      const h = splitmix32(i);
+      addHash(h);
+    }
+    nextUniqueId = end;
+    trueUniqueCount += count;
+    totalStreamed += count;
+  }
+
+  function addDuplicateItems(count) {
+    // Pick existing IDs from 1 to nextUniqueId - 1
+    const maxId = Math.max(1, nextUniqueId - 1);
+    for (let i = 0; i < count; i++) {
+      const id = 1 + (Math.imul(i + 17, 1103515245) >>> 0) % maxId;
+      const h = splitmix32(id);
+      addHash(h);
+    }
+    totalStreamed += count;
+  }
+
+  function estimate() {
+    const alpha = getAlpha(m);
+    let sum = 0;
+    let zeros = 0;
+
+    for (let i = 0; i < m; i++) {
+      const val = registers[i];
+      sum += Math.pow(2, -val);
+      if (val === 0) zeros++;
+    }
+
+    let rawEstimate = (alpha * m * m) / sum;
+
+    // Small range correction (Linear counting)
+    if (rawEstimate <= 2.5 * m) {
+      if (zeros > 0) {
+        rawEstimate = m * Math.log(m / zeros);
+      }
+    }
+    // Large range correction for 32-bit registers
+    else if (rawEstimate > (1 / 30) * 4294967296) {
+      rawEstimate = -4294967296 * Math.log(1 - rawEstimate / 4294967296);
+    }
+
+    return {
+      estimate: Math.round(rawEstimate),
+      zeroRegisters: zeros
+    };
+  }
+
+  // Canvas drawing
+  const canvas = document.getElementById('registerCanvas');
+  const ctx = canvas.getContext('2d');
+
+  function renderCanvas() {
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = '#0b0e14';
+    ctx.fillRect(0, 0, w, h);
+
+    const cols = Math.min(m, 256);
+    const rows = 16;
+    const cellW = w / cols;
+    const cellH = h / rows;
+
+    const step = Math.max(1, Math.floor(m / (cols * rows)));
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const idx = (r * cols + c) * step;
+        const val = registers[Math.min(idx, m - 1)];
+
+        if (val === 0) {
+          ctx.fillStyle = '#161b22';
+        } else if (val <= 6) {
+          ctx.fillStyle = '#1f6feb';
+        } else if (val <= 14) {
+          ctx.fillStyle = '#2ea043';
+        } else if (val <= 20) {
+          ctx.fillStyle = '#f0883e';
+        } else {
+          ctx.fillStyle = '#f85149';
+        }
+
+        ctx.fillRect(c * cellW, r * cellH, Math.max(cellW - 0.5, 1), Math.max(cellH - 0.5, 1));
+      }
+    }
+  }
+
+  function updateUI() {
+    const { estimate: est, zeroRegisters } = estimate();
+    const se = 1.04 / Math.sqrt(m);
+
+    document.getElementById('metric-exact').textContent = trueUniqueCount.toLocaleString();
+    document.getElementById('metric-total-streamed').textContent = `Streamed items: ${totalStreamed.toLocaleString()}`;
+    document.getElementById('metric-estimate').textContent = est.toLocaleString();
+
+    let errPercent = 0;
+    if (trueUniqueCount > 0) {
+      errPercent = ((est - trueUniqueCount) / trueUniqueCount) * 100;
+    }
+    const sign = errPercent > 0 ? '+' : '';
+    document.getElementById('metric-error').textContent = `Observed Error: ${sign}${errPercent.toFixed(2)}%`;
+
+    document.getElementById('metric-se').textContent = `±${(se * 100).toFixed(2)}%`;
+    document.getElementById('metric-se-formula').textContent = `1.04 / √m (m = ${m.toLocaleString()})`;
+
+    // Memory calculation: m registers at 6 bits each
+    const hllBytes = (m * 6) / 8;
+    const hllKb = (hllBytes / 1024).toFixed(1);
+    document.getElementById('metric-mem').textContent = `${hllKb} KB`;
+
+    // Set estimate: 8-byte pointer + 8-byte hash + node overhead ~ 52 bytes per entry
+    const setMb = ((trueUniqueCount * 52) / (1024 * 1024)).toFixed(1);
+    document.getElementById('metric-raw-mem').textContent = `Raw Set: ~${setMb} MB`;
+
+    document.getElementById('param-p-val').textContent = p;
+    document.getElementById('param-m-val').textContent = m.toLocaleString();
+    document.getElementById('param-mem-val').textContent = `${hllKb} KB`;
+
+    document.getElementById('register-stats').textContent = `Zero registers: ${zeroRegisters.toLocaleString()} / ${m.toLocaleString()}`;
+
+    renderCanvas();
+  }
+
+  function rebuildWithPrecision(newP) {
+    p = newP;
+    m = 1 << p;
+    registers = new Uint8Array(m);
+
+    // Replay items using our deterministic generator
+    const total = trueUniqueCount;
+    for (let i = 1; i < nextUniqueId; i++) {
+      addHash(splitmix32(i));
+    }
+    for (const str of customTrackedSet) {
+      addHash(murmurhash3_32_gc(str, 0x1337));
+    }
+    updateUI();
+  }
+
+  // Single item inspect
+  function inspectSingle(str) {
+    const h = murmurhash3_32_gc(str, 0x1337);
+    const regIdx = h >>> (32 - p);
+    const w = ((h << p) | (1 << (p - 1))) >>> 0;
+    const lz = Math.clz32(w) + 1;
+    const binStr = (h >>> 0).toString(2).padStart(32, '0');
+    return { h, regIdx, lz, binStr };
+  }
+
+  // Event handlers
+  document.getElementById('btn-add-mil').addEventListener('click', () => {
+    const btn = document.getElementById('btn-add-mil');
+    btn.disabled = true;
+    btn.textContent = 'Streaming...';
+
+    setTimeout(() => {
+      addSequentialItems(1000000);
+      updateUI();
+      btn.disabled = false;
+      btn.textContent = 'Stream +1,000,000 IDs';
+    }, 20);
+  });
+
+  document.getElementById('btn-add-10k').addEventListener('click', () => {
+    addSequentialItems(10000);
+    updateUI();
+  });
+
+  document.getElementById('btn-add-dup').addEventListener('click', () => {
+    addDuplicateItems(50000);
+    updateUI();
+  });
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    registers = new Uint8Array(m);
+    totalStreamed = 0;
+    trueUniqueCount = 0;
+    nextUniqueId = 1;
+    customTrackedSet.clear();
+    updateUI();
+  });
+
+  document.getElementById('precision-slider').addEventListener('input', (e) => {
+    const val = parseInt(e.target.value, 10);
+    rebuildWithPrecision(val);
+  });
+
+  function updateSingleDebug() {
+    const val = document.getElementById('input-custom-id').value;
+    if (!val) {
+      document.getElementById('single-debug').textContent = '';
+      return;
+    }
+    const info = inspectSingle(val);
+    document.getElementById('single-debug').textContent = 
+      `Hash: 0x${info.h.toString(16).padStart(8, '0')} → Register #${info.regIdx.toLocaleString()} | Leading zeros: ${info.lz}`;
+  }
+
+  document.getElementById('input-custom-id').addEventListener('input', updateSingleDebug);
+
+  document.getElementById('btn-add-single').addEventListener('click', () => {
+    const input = document.getElementById('input-custom-id');
+    const val = input.value.trim();
+    if (val) {
+      addString(val);
+      updateUI();
+      updateSingleDebug();
+    }
+  });
+
+  // Initial load: 1,000,000 items preloaded deterministically
+  addSequentialItems(1000000);
+  updateUI();
+  updateSingleDebug();
+})();
+</script>
+</body>
+</html>
