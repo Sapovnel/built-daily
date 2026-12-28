@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Why Sorted Arrays Run Faster: Branch Prediction Explained</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --card: #131a29;
+    --card-border: #1f2a40;
+    --card-hover: #26334d;
+    --text: #e2e8f0;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #38bdf8;
+    --accent-dark: #0284c7;
+    --success: #34d399;
+    --danger: #f87171;
+    --warning: #fbbf24;
+    --code-bg: #070b13;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    padding: 24px 16px 48px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+  }
+
+  header {
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--card-border);
+    padding-bottom: 16px;
+  }
+
+  .badge {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    background: rgba(56, 189, 248, 0.15);
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+
+  h1 {
+    font-size: clamp(22px, 4vw, 30px);
+    font-weight: 800;
+    color: #ffffff;
+    line-height: 1.25;
+    margin-bottom: 8px;
+  }
+
+  .subtitle {
+    font-size: 15px;
+    color: var(--text-muted);
+    max-width: 760px;
+  }
+
+  /* Comparison hero banner */
+  .hero-banner {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 24px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 16px;
+  }
+
+  .hero-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 14px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .hero-col.winner {
+    background: rgba(52, 211, 153, 0.05);
+    border-color: rgba(52, 211, 153, 0.3);
+  }
+
+  .col-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+
+  .col-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+    margin-top: 2px;
+    margin-bottom: 12px;
+  }
+
+  .col-stat {
+    margin-bottom: 8px;
+  }
+
+  .col-stat-value {
+    font-size: 26px;
+    font-weight: 800;
+    font-family: var(--font-mono);
+  }
+
+  .col-stat-sub {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .speedup-callout {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 12px;
+    border-radius: 8px;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    font-size: 15px;
+    color: #fff;
+  }
+
+  .speedup-callout strong {
+    color: var(--accent);
+    font-size: 20px;
+  }
+
+  /* Two column layout */
+  .grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 24px;
+  }
+
+  @media (max-width: 768px) {
+    .grid-2 { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 20px;
+  }
+
+  .card-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .card-subtitle {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-top: -6px;
+    margin-bottom: 16px;
+  }
+
+  /* Controls */
+  .control-group {
+    margin-bottom: 16px;
+  }
+
+  .control-group:last-child {
+    margin-bottom: 0;
+  }
+
+  .control-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 6px;
+  }
+
+  label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .val-badge {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    background: #1f2a40;
+    outline: none;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    border: 2px solid #fff;
+    transition: transform 0.1s ease;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.15);
+  }
+
+  .hint-text {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+
+  /* Code block */
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    overflow-x: auto;
+    color: #e2e8f0;
+    line-height: 1.6;
+  }
+
+  .kw { color: #f472b6; }
+  .tp { color: #38bdf8; }
+  .fn { color: #facc15; }
+  .op { color: #94a3b8; }
+  .cm { color: #64748b; font-style: italic; }
+  .hl { background: rgba(56, 189, 248, 0.15); display: inline-block; width: 100%; border-radius: 2px; }
+
+  /* Visual Bar Comparison */
+  .bar-container {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .bar-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .bar-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+  }
+
+  .bar-track {
+    height: 22px;
+    background: #080d17;
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid var(--card-border);
+    display: flex;
+  }
+
+  .bar-seg-exec {
+    background: #3b82f6;
+    height: 100%;
+    transition: width 0.2s ease;
+  }
+
+  .bar-seg-stall {
+    background: #ef4444;
+    height: 100%;
+    transition: width 0.2s ease;
+  }
+
+  .bar-seg-branchless {
+    background: #10b981;
+    height: 100%;
+    transition: width 0.2s ease;
+  }
+
+  .bar-legend {
+    display: flex;
+    gap: 16px;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 8px;
+    flex-wrap: wrap;
+  }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    display: inline-block;
+    margin-right: 4px;
+    vertical-align: middle;
+  }
+
+  /* Step by Step Simulator */
+  .sim-box {
+    margin-top: 14px;
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 14px;
+  }
+
+  .sim-controls {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  button {
+    background: #1e293b;
+    color: #fff;
+    border: 1px solid #334155;
+    padding: 7px 13px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  button:hover {
+    background: #273549;
+    border-color: var(--accent);
+  }
+
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  button.active {
+    background: var(--accent-dark);
+    border-color: var(--accent);
+  }
+
+  .stream-view {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 8px 2px;
+    margin-bottom: 14px;
+  }
+
+  .stream-item {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 52px;
+    border-radius: 6px;
+    background: #101726;
+    border: 1px solid #1f2a40;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    transition: all 0.2s ease;
+  }
+
+  .stream-item .val {
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  .stream-item.current {
+    border: 2px solid var(--accent);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(56, 189, 248, 0.2);
+  }
+
+  .stream-item.passed-hit {
+    border-color: rgba(52, 211, 153, 0.4);
+    color: var(--success);
+  }
+
+  .stream-item.passed-miss {
+    border-color: rgba(248, 113, 113, 0.5);
+    color: var(--danger);
+    background: rgba(239, 68, 68, 0.1);
+  }
+
+  /* 2-Bit Predictor State Machine */
+  .fsm-diagram {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  @media (max-width: 540px) {
+    .fsm-diagram { grid-template-columns: 1fr 1fr; }
+  }
+
+  .fsm-state {
+    padding: 10px 8px;
+    border-radius: 8px;
+    background: #0b1120;
+    border: 2px solid #1e293b;
+    text-align: center;
+    transition: all 0.2s ease;
+  }
+
+  .fsm-state.active {
+    border-color: var(--accent);
+    background: rgba(56, 189, 248, 0.12);
+  }
+
+  .fsm-bits {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-dim);
+  }
+
+  .fsm-name {
+    font-size: 11px;
+    font-weight: 700;
+    margin: 2px 0;
+  }
+
+  .fsm-pred {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .fsm-pred.take { color: var(--success); }
+  .fsm-pred.notake { color: var(--text-muted); }
+
+  /* Explanation section */
+  .explainer-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 24px;
+  }
+
+  .explainer-card h2 {
+    font-size: 18px;
+    color: #fff;
+    margin-bottom: 12px;
+  }
+
+  .explainer-card p {
+    font-size: 14px;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .explainer-card p:last-child {
+    margin-bottom: 0;
+  }
+
+  .explainer-card strong {
+    color: #fff;
+  }
+
+  .analogy-quote {
+    border-left: 3px solid var(--accent);
+    padding: 10px 14px;
+    background: rgba(56, 189, 248, 0.05);
+    border-radius: 0 8px 8px 0;
+    font-size: 13.5px;
+    color: #cbd5e1;
+    margin: 12px 0;
+  }
+
+  /* Branchless fix card */
+  .fix-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 12px;
+  }
+
+  @media (max-width: 600px) {
+    .fix-grid { grid-template-columns: 1fr; }
+  }
+
+  .fix-box {
+    background: var(--code-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 12px;
+  }
+
+  .fix-box-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 6px;
+  }
+
+  footer {
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 32px;
+  }
+</style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Why Sorted Arrays Run Faster: Branch Prediction Explained">
+<meta property="og:description" content="Stack Overflow's most upvoted question simulated in your browser: see how CPU branch prediction works.">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-28-why-sorted-data-runs-faster/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-28-why-sorted-data-runs-faster/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Why Sorted Arrays Run Faster: Branch Prediction Explained">
+<meta name="twitter:description" content="Stack Overflow's most upvoted question simulated in your browser: see how CPU branch prediction works.">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-28-why-sorted-data-runs-faster/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="badge">Computer Architecture Deep Dive</div>
+    <h1>Why Sorted Arrays Run Faster: Branch Prediction</h1>
+    <p class="subtitle">Stack Overflow's most famous question: processing identical data with the exact same <code>if</code> check runs drastically faster simply because the array is sorted. Here is what the CPU hardware is doing.</p>
+  </header>
+
+  <!-- Big Summary Result Card -->
+  <section class="hero-banner" aria-label="Simulation Comparison Results">
+    <div class="hero-col">
+      <span class="col-label">Condition A</span>
+      <h3 class="col-title">Unsorted Array</h3>
+      <div class="col-stat">
+        <div class="col-stat-value" id="hero-unsorted-cycles" style="color: var(--danger);">--</div>
+        <div class="col-stat-sub">est. CPU cycles</div>
+      </div>
+      <div class="col-stat-sub">
+        Mispredictions: <strong id="hero-unsorted-miss" style="color: var(--danger);">--</strong> (<span id="hero-unsorted-pct">--</span>%)
+      </div>
+    </div>
+
+    <div class="hero-col winner">
+      <span class="col-label" style="color: var(--success);">Condition B (Sorted)</span>
+      <h3 class="col-title">Sorted Array</h3>
+      <div class="col-stat">
+        <div class="col-stat-value" id="hero-sorted-cycles" style="color: var(--success);">--</div>
+        <div class="col-stat-sub">est. CPU cycles</div>
+      </div>
+      <div class="col-stat-sub">
+        Mispredictions: <strong id="hero-sorted-miss" style="color: var(--success);">--</strong> (<span id="hero-sorted-pct">--</span>%)
+      </div>
+    </div>
+
+    <div class="speedup-callout" id="speedup-text">
+      The sorted array completes in <strong>6.0×</strong> fewer CPU cycles with identical computation!
+    </div>
+  </section>
+
+  <!-- Controls and Code Grid -->
+  <div class="grid-2">
+    <!-- Controls Panel -->
+    <div class="card">
+      <div class="card-title">
+        <span>Hardware & Data Parameters</span>
+      </div>
+      <p class="card-subtitle">Adjust pipeline depth and array size to recalculate instruction cycles.</p>
+
+      <div class="control-group">
+        <div class="control-header">
+          <label for="arraySize">Array Size (Random Bytes 0–255)</label>
+          <span class="val-badge" id="arraySizeVal">32,768</span>
+        </div>
+        <input type="range" id="arraySize" min="4096" max="65536" step="4096" value="32768">
+        <div class="hint-text">Default 32,768 elements (fits in typical CPU L1 data cache)</div>
+      </div>
+
+      <div class="control-group">
+        <div class="control-header">
+          <label for="pipePenalty">Branch Mispredict Penalty</label>
+          <span class="val-badge" id="pipePenaltyVal">15 cycles</span>
+        </div>
+        <input type="range" id="pipePenalty" min="8" max="25" step="1" value="15">
+        <div class="hint-text">Modern Out-of-Order CPU pipelines (Intel Skylake / AMD Zen: ~14–19 cycles)</div>
+      </div>
+
+      <div class="control-group">
+        <div class="control-header">
+          <label for="threshold">Branch Condition Threshold</label>
+          <span class="val-badge" id="thresholdVal">&gt;= 128</span>
+        </div>
+        <input type="range" id="threshold" min="32" max="224" step="16" value="128">
+        <div class="hint-text">Value splitting &gt;= threshold (128 = 50/50 probability)</div>
+      </div>
+    </div>
+
+    <!-- The C/C++ Code Snippet -->
+    <div class="card">
+      <div class="card-title">
+        <span>The Problematic Inner Loop</span>
+      </div>
+      <p class="card-subtitle">The infamous C++ benchmark loop posted on Stack Overflow.</p>
+      <pre><code><span class="cm">// data is an array of uniformly random 0..255 bytes</span>
+<span class="tp">long long</span> sum = <span class="kw">0</span>;
+
+<span class="kw">for</span> (<span class="tp">int</span> i = <span class="kw">0</span>; i &lt; size; ++i) {
+<span class="hl">    <span class="kw">if</span> (data[i] &gt;= <span class="kw" id="code-thresh">128</span>) {</span>
+        sum += data[i];
+    }
+}</code></pre>
+      <p style="font-size: 12px; color: var(--text-dim); margin-top: 10px;">
+        Formula: <span style="font-family: var(--font-mono); color: var(--text-muted);">Cycles = Items × 1 + Mispredictions × Pipeline Penalty</span>.
+        Both loops execute the exact same number of additions and loads!
+      </p>
+    </div>
+  </div>
+
+  <!-- Cycle Cost Comparison Bars -->
+  <div class="card" style="margin-bottom: 24px;">
+    <div class="card-title">Estimated CPU Execution Time Breakdown</div>
+    <p class="card-subtitle">Mispredicting branches flushes the instruction pipeline, wasting clock cycles waiting to fetch the right branch.</p>
+
+    <div class="bar-container">
+      <div class="bar-item">
+        <div class="bar-meta">
+          <span><strong>Unsorted Array</strong></span>
+          <span id="unsorted-bar-cycles">278,528 cycles</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-seg-exec" id="unsorted-bar-exec" style="width: 12%;" title="Base execution"></div>
+          <div class="bar-seg-stall" id="unsorted-bar-stall" style="width: 88%;" title="Pipeline flush stalls"></div>
+        </div>
+      </div>
+
+      <div class="bar-item">
+        <div class="bar-meta">
+          <span><strong>Sorted Array</strong></span>
+          <span id="sorted-bar-cycles">32,783 cycles</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-seg-exec" id="sorted-bar-exec" style="width: 100%;" title="Base execution"></div>
+          <div class="bar-seg-stall" id="sorted-bar-stall" style="width: 0.1%;" title="Pipeline flush stalls"></div>
+        </div>
+      </div>
+
+      <div class="bar-item">
+        <div class="bar-meta">
+          <span><strong>Branchless Bitmask (Sorted or Unsorted)</strong></span>
+          <span id="branchless-bar-cycles">65,536 cycles (~2 ins/item)</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-seg-branchless" id="branchless-bar-exec" style="width: 23%;" title="Branchless instructions (0 branch stalls)"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bar-legend">
+      <span><span class="legend-dot" style="background:#3b82f6;"></span> Useful Execution (1 cycle/item)</span>
+      <span><span class="legend-dot" style="background:#ef4444;"></span> Wasted Pipeline Flush Cycles (~15 cycles/miss)</span>
+      <span><span class="legend-dot" style="background:#10b981;"></span> Branchless Arithmetic (~2 cycles/item, 0 mispredictions)</span>
+    </div>
+  </div>
+
+  <!-- Interactive 2-Bit Saturating Counter Visualizer -->
+  <div class="card" style="margin-bottom: 24px;">
+    <div class="card-title">
+      <span>Interactive Predictor: 2-Bit Saturating Counter</span>
+      <span style="font-size: 12px; font-weight: normal; color: var(--text-dim);">Live hardware simulation</span>
+    </div>
+    <p class="card-subtitle">
+      CPUs use a saturating counter so a single anomalous branch doesn't immediately flip the prediction. Step through items to see how the state machine reacts:
+    </p>
+
+    <!-- State diagram -->
+    <div class="fsm-diagram">
+      <div class="fsm-state" id="fsm-0">
+        <div class="fsm-bits">State 00</div>
+        <div class="fsm-name">Strongly Not Taken</div>
+        <div class="fsm-pred notake">Predicts: Skip</div>
+      </div>
+      <div class="fsm-state" id="fsm-1">
+        <div class="fsm-bits">State 01</div>
+        <div class="fsm-name">Weakly Not Taken</div>
+        <div class="fsm-pred notake">Predicts: Skip</div>
+      </div>
+      <div class="fsm-state" id="fsm-2">
+        <div class="fsm-bits">State 10</div>
+        <div class="fsm-name">Weakly Taken</div>
+        <div class="fsm-pred take">Predicts: Execute</div>
+      </div>
+      <div class="fsm-state" id="fsm-3">
+        <div class="fsm-bits">State 11</div>
+        <div class="fsm-name">Strongly Taken</div>
+        <div class="fsm-pred take">Predicts: Execute</div>
+      </div>
+    </div>
+
+    <!-- Interactive Stepper -->
+    <div class="sim-box">
+      <div class="sim-controls">
+        <button id="btn-toggle-sort">Array: <span id="btn-sort-label">Unsorted</span></button>
+        <button id="btn-step">Step Next (→)</button>
+        <button id="btn-play">Auto Play</button>
+        <button id="btn-reset">Reset</button>
+        <span style="font-size: 12px; color: var(--text-muted); margin-left: auto;" id="sim-stats">
+          Item <span id="sim-index">0</span>/20 · Correct: <span id="sim-correct" style="color:var(--success);">0</span> · Misses: <span id="sim-misses" style="color:var(--danger);">0</span>
+        </span>
+      </div>
+
+      <div class="stream-view" id="streamView" aria-label="Data Stream">
+        <!-- populated dynamically -->
+      </div>
+
+      <div style="font-size: 13px; line-height: 1.5;" id="sim-log">
+        Click <strong>Step Next</strong> or <strong>Auto Play</strong> to feed numbers into the branch predictor.
+      </div>
+    </div>
+  </div>
+
+  <!-- The "Aha!" Explanation -->
+  <div class="explainer-card">
+    <h2>Why Does Sorting Fix This? The Railroad Analogy</h2>
+    <p>
+      Imagine you are operating a railroad switch for oncoming trains, but you have no radio. You have to guess whether the next train wants Track A or Track B before it arrives so you can set the switch in advance.
+    </p>
+    <div class="analogy-quote">
+      <strong>If trains arrive randomly:</strong> Track A, Track B, Track A, Track A, Track B... your switch predictions will be wrong roughly <strong>50% of the time</strong>. Every time you guess wrong, the train has to slam the brakes, reverse, wait for you to throw the switch, and accelerate again.<br><br>
+      <strong>If trains are sorted:</strong> All Track A trains arrive first, then all Track B trains. You guess "A" every time, and you're 100% correct until the very first "B" train arrives (1 single mistake). You flip the switch to "B", and you are 100% correct for all remaining trains!
+    </div>
+    <p>
+      In a modern CPU pipeline, the processor fetches and speculative-executes upcoming instructions 15–20 stages ahead. When a branch is mispredicted, those speculative instructions must be <strong>flushed from the pipeline</strong> and discarded, costing 15+ wasted clock cycles.
+    </p>
+
+    <!-- Branchless Fix -->
+    <h2 style="margin-top: 24px;">The Senior Engineer Fix: Branchless Code</h2>
+    <p>
+      If your data cannot be sorted, eliminate the <code>if</code> branch entirely with a bitmask. The compiler or hardware can use conditional moves (<code>CMOV</code>) or bitwise shifts:
+    </p>
+    <div class="fix-grid">
+      <div class="fix-box">
+        <div class="fix-box-title" style="color: var(--danger);">Branchy (Unpredictable)</div>
+        <pre><code><span class="kw">if</span> (data[i] &gt;= <span class="kw">128</span>) {
+    sum += data[i];
+}
+<span class="cm">// ~15 cycles lost per 50% random miss</span></code></pre>
+      </div>
+      <div class="fix-box">
+        <div class="fix-box-title" style="color: var(--success);">Branchless (Constant Time)</div>
+        <pre><code><span class="tp">int</span> mask = -(data[i] &gt;= <span class="kw">128</span>);
+sum += data[i] &amp; mask;
+
+<span class="cm">// 0 branches! Identical speed sorted or unsorted.</span></code></pre>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Day 5 · built daily · Branch predictor uses 2-bit saturating bimodal counter model (Smith, 1981)
+  </footer>
+</div>
+
+<script>
+  // Deterministic PRNG (Mulberry32) for reproducible data
+  function mulberry32(a) {
+    return function() {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    }
+  }
+
+  // Generate dataset
+  function generateData(size, seed = 1337) {
+    const rng = mulberry32(seed);
+    const arr = new Uint8Array(size);
+    for (let i = 0; i < size; i++) {
+      arr[i] = Math.floor(rng() * 256);
+    }
+    return arr;
+  }
+
+  // 2-bit saturating counter branch predictor simulation
+  // States:
+  // 0: Strongly Not Taken (00) -> predicts Not Taken (0)
+  // 1: Weakly Not Taken (01)   -> predicts Not Taken (0)
+  // 2: Weakly Taken (10)       -> predicts Taken (1)
+  // 3: Strongly Taken (11)     -> predicts Taken (1)
+  function simulateBranchPredictor(data, threshold) {
+    let state = 0; // Starts Strongly Not Taken (typical initial state)
+    let mispredictions = 0;
+    let correct = 0;
+    const len = data.length;
+
+    for (let i = 0; i < len; i++) {
+      const actualTaken = data[i] >= threshold ? 1 : 0;
+      const predictedTaken = state >= 2 ? 1 : 0;
+
+      if (actualTaken !== predictedTaken) {
+        mispredictions++;
+      } else {
+        correct++;
+      }
+
+      // Update saturating counter
+      if (actualTaken === 1) {
+        if (state < 3) state++;
+      } else {
+        if (state > 0) state--;
+      }
+    }
+
+    return { mispredictions, correct, total: len };
+  }
+
+  // DOM Elements
+  const elArraySize = document.getElementById('arraySize');
+  const elArraySizeVal = document.getElementById('arraySizeVal');
+  const elPipePenalty = document.getElementById('pipePenalty');
+  const elPipePenaltyVal = document.getElementById('pipePenaltyVal');
+  const elThreshold = document.getElementById('threshold');
+  const elThresholdVal = document.getElementById('thresholdVal');
+  const elCodeThresh = document.getElementById('code-thresh');
+
+  const elHeroUnsortedCycles = document.getElementById('hero-unsorted-cycles');
+  const elHeroUnsortedMiss = document.getElementById('hero-unsorted-miss');
+  const elHeroUnsortedPct = document.getElementById('hero-unsorted-pct');
+  const elHeroSortedCycles = document.getElementById('hero-sorted-cycles');
+  const elHeroSortedMiss = document.getElementById('hero-sorted-miss');
+  const elHeroSortedPct = document.getElementById('hero-sorted-pct');
+  const elSpeedupText = document.getElementById('speedup-text');
+
+  const elUnsortedBarCycles = document.getElementById('unsorted-bar-cycles');
+  const elUnsortedBarExec = document.getElementById('unsorted-bar-exec');
+  const elUnsortedBarStall = document.getElementById('unsorted-bar-stall');
+  const elSortedBarCycles = document.getElementById('sorted-bar-cycles');
+  const elSortedBarExec = document.getElementById('sorted-bar-exec');
+  const elSortedBarStall = document.getElementById('sorted-bar-stall');
+  const elBranchlessBarCycles = document.getElementById('branchless-bar-cycles');
+  const elBranchlessBarExec = document.getElementById('branchless-bar-exec');
+
+  // Simulator Elements
+  const btnToggleSort = document.getElementById('btn-toggle-sort');
+  const btnSortLabel = document.getElementById('btn-sort-label');
+  const btnStep = document.getElementById('btn-step');
+  const btnPlay = document.getElementById('btn-play');
+  const btnReset = document.getElementById('btn-reset');
+  const streamView = document.getElementById('streamView');
+  const simIndexEl = document.getElementById('sim-index');
+  const simCorrectEl = document.getElementById('sim-correct');
+  const simMissesEl = document.getElementById('sim-misses');
+  const simLog = document.getElementById('sim-log');
+
+  const fsmCards = [
+    document.getElementById('fsm-0'),
+    document.getElementById('fsm-1'),
+    document.getElementById('fsm-2'),
+    document.getElementById('fsm-3')
+  ];
+
+  // Micro simulator state
+  const MINI_LEN = 24;
+  let miniDataUnsorted = [];
+  let miniDataSorted = [];
+  let isSortedMode = false;
+  let miniIndex = 0;
+  let miniFsmState = 0; // starts at 0 (strongly not taken)
+  let miniCorrect = 0;
+  let miniMiss = 0;
+  let playInterval = null;
+
+  function initMiniData() {
+    const raw = generateData(MINI_LEN, 42);
+    miniDataUnsorted = Array.from(raw);
+    miniDataSorted = Array.from(raw).sort((a, b) => a - b);
+  }
+
+  function renderMiniStream() {
+    const data = isSortedMode ? miniDataSorted : miniDataUnsorted;
+    const thresh = parseInt(elThreshold.value, 10);
+    streamView.innerHTML = '';
+
+    for (let i = 0; i < data.length; i++) {
+      const val = data[i];
+      const item = document.createElement('div');
+      item.className = 'stream-item';
+      item.id = `stream-item-${i}`;
+      if (i === miniIndex) item.classList.add('current');
+
+      const isTaken = val >= thresh;
+      item.innerHTML = `
+        <span class="val">${val}</span>
+        <span style="font-size:9px; color:${isTaken ? 'var(--success)' : 'var(--text-dim)'};">${isTaken ? '≥' : '<'}${thresh}</span>
+      `;
+      streamView.appendChild(item);
+    }
+
+    updateFsmVisuals();
+  }
+
+  function updateFsmVisuals() {
+    fsmCards.forEach((c, idx) => {
+      if (idx === miniFsmState) {
+        c.classList.add('active');
+      } else {
+        c.classList.remove('active');
+      }
+    });
+  }
+
+  function stepMini() {
+    const data = isSortedMode ? miniDataSorted : miniDataUnsorted;
+    const thresh = parseInt(elThreshold.value, 10);
+
+    if (miniIndex >= data.length) {
+      if (playInterval) clearInterval(playInterval);
+      playInterval = null;
+      btnPlay.textContent = 'Auto Play';
+      simLog.innerHTML = `<strong>Done!</strong> Finished ${data.length} items. Total correct: <span style="color:var(--success); font-weight:700;">${miniCorrect}</span>, mispredictions: <span style="color:var(--danger); font-weight:700;">${miniMiss}</span>.`;
+      return;
+    }
+
+    const val = data[miniIndex];
+    const actualTaken = val >= thresh ? 1 : 0;
+    const predictedTaken = miniFsmState >= 2 ? 1 : 0;
+    const isHit = actualTaken === predictedTaken;
+
+    const itemEl = document.getElementById(`stream-item-${miniIndex}`);
+    if (itemEl) {
+      itemEl.classList.remove('current');
+      itemEl.classList.add(isHit ? 'passed-hit' : 'passed-miss');
+    }
+
+    const prevState = miniFsmState;
+    if (isHit) {
+      miniCorrect++;
+    } else {
+      miniMiss++;
+    }
+
+    // State transition
+    if (actualTaken === 1) {
+      if (miniFsmState < 3) miniFsmState++;
+    } else {
+      if (miniFsmState > 0) miniFsmState--;
+    }
+
+    const stateNames = ['Strongly Not Taken (00)', 'Weakly Not Taken (01)', 'Weakly Taken (10)', 'Strongly Taken (11)'];
+
+    simLog.innerHTML = `
+      Item <strong>#${miniIndex}</strong> (val: <code>${val}</code>): 
+      Branch is <strong>${actualTaken ? 'TAKEN' : 'NOT TAKEN'}</strong>. 
+      Predictor guessed <strong>${predictedTaken ? 'TAKEN' : 'NOT TAKEN'}</strong> 
+      → <span style="font-weight:700; color:${isHit ? 'var(--success)' : 'var(--danger)'};">${isHit ? '✓ HIT (0 stall cycles)' : '✗ MISPREDICT (+15 cycle flush)'}</span>. 
+      State: ${stateNames[prevState]} → <strong>${stateNames[miniFsmState]}</strong>.
+    `;
+
+    miniIndex++;
+    simIndexEl.textContent = miniIndex;
+    simCorrectEl.textContent = miniCorrect;
+    simMissesEl.textContent = miniMiss;
+
+    const nextEl = document.getElementById(`stream-item-${miniIndex}`);
+    if (nextEl) {
+      nextEl.classList.add('current');
+      nextEl.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+
+    updateFsmVisuals();
+  }
+
+  function resetMini() {
+    if (playInterval) {
+      clearInterval(playInterval);
+      playInterval = null;
+      btnPlay.textContent = 'Auto Play';
+    }
+    miniIndex = 0;
+    miniFsmState = 0;
+    miniCorrect = 0;
+    miniMiss = 0;
+    simIndexEl.textContent = 0;
+    simCorrectEl.textContent = 0;
+    simMissesEl.textContent = 0;
+    simLog.innerHTML = `Click <strong>Step Next</strong> or <strong>Auto Play</strong> to feed numbers into the branch predictor.`;
+    renderMiniStream();
+  }
+
+  btnToggleSort.addEventListener('click', () => {
+    isSortedMode = !isSortedMode;
+    btnSortLabel.textContent = isSortedMode ? 'Sorted' : 'Unsorted';
+    btnToggleSort.style.borderColor = isSortedMode ? 'var(--success)' : '#334155';
+    resetMini();
+  });
+
+  btnStep.addEventListener('click', () => {
+    stepMini();
+  });
+
+  btnPlay.addEventListener('click', () => {
+    if (playInterval) {
+      clearInterval(playInterval);
+      playInterval = null;
+      btnPlay.textContent = 'Auto Play';
+    } else {
+      btnPlay.textContent = 'Pause';
+      playInterval = setInterval(() => {
+        const data = isSortedMode ? miniDataSorted : miniDataUnsorted;
+        if (miniIndex >= data.length) {
+          clearInterval(playInterval);
+          playInterval = null;
+          btnPlay.textContent = 'Auto Play';
+        } else {
+          stepMini();
+        }
+      }, 500);
+    }
+  });
+
+  btnReset.addEventListener('click', resetMini);
+
+  // Full dataset recalculation
+  function recalculate() {
+    const size = parseInt(elArraySize.value, 10);
+    const penalty = parseInt(elPipePenalty.value, 10);
+    const threshold = parseInt(elThreshold.value, 10);
+
+    elArraySizeVal.textContent = size.toLocaleString();
+    elPipePenaltyVal.textContent = `${penalty} cycles`;
+    elThresholdVal.textContent = `>= ${threshold}`;
+    elCodeThresh.textContent = threshold;
+
+    // Generate deterministic array
+    const rawData = generateData(size, 1337);
+
+    // Unsorted run
+    const unsortedResult = simulateBranchPredictor(rawData, threshold);
+    const unsortedExecCycles = size * 1;
+    const unsortedStallCycles = unsortedResult.mispredictions * penalty;
+    const unsortedTotalCycles = unsortedExecCycles + unsortedStallCycles;
+
+    // Sorted run
+    const sortedData = new Uint8Array(rawData).sort();
+    const sortedResult = simulateBranchPredictor(sortedData, threshold);
+    const sortedExecCycles = size * 1;
+    const sortedStallCycles = sortedResult.mispredictions * penalty;
+    const sortedTotalCycles = sortedExecCycles + sortedStallCycles;
+
+    // Branchless cycles (typically ~2 cycles per item, e.g. sub + cmov/and, zero mispredictions)
+    const branchlessTotalCycles = size * 2;
+
+    // Update Hero stats
+    elHeroUnsortedCycles.textContent = unsortedTotalCycles.toLocaleString();
+    elHeroUnsortedMiss.textContent = unsortedResult.mispredictions.toLocaleString();
+    const unsortedPct = ((unsortedResult.mispredictions / size) * 100).toFixed(1);
+    elHeroUnsortedPct.textContent = unsortedPct;
+
+    elHeroSortedCycles.textContent = sortedTotalCycles.toLocaleString();
+    elHeroSortedMiss.textContent = sortedResult.mispredictions.toLocaleString();
+    const sortedPct = ((sortedResult.mispredictions / size) * 100).toFixed(2);
+    elHeroSortedPct.textContent = sortedPct;
+
+    // Speedup
+    const speedup = (unsortedTotalCycles / sortedTotalCycles).toFixed(1);
+    elSpeedupText.innerHTML = `The sorted array completes in <strong>${speedup}×</strong> fewer CPU cycles with identical computation!`;
+
+    // Bar breakdown
+    const maxCycles = Math.max(unsortedTotalCycles, sortedTotalCycles, branchlessTotalCycles);
+
+    elUnsortedBarCycles.textContent = `${unsortedTotalCycles.toLocaleString()} cycles (${unsortedResult.mispredictions.toLocaleString()} misses)`;
+    elSortedBarCycles.textContent = `${sortedTotalCycles.toLocaleString()} cycles (${sortedResult.mispredictions.toLocaleString()} misses)`;
+    elBranchlessBarCycles.textContent = `${branchlessTotalCycles.toLocaleString()} cycles (0 misses)`;
+
+    const unsortedExecPct = (unsortedExecCycles / maxCycles) * 100;
+    const unsortedStallPct = (unsortedStallCycles / maxCycles) * 100;
+    elUnsortedBarExec.style.width = `${unsortedExecPct}%`;
+    elUnsortedBarStall.style.width = `${unsortedStallPct}%`;
+
+    const sortedExecPct = (sortedExecCycles / maxCycles) * 100;
+    const sortedStallPct = Math.max(0.5, (sortedStallCycles / maxCycles) * 100);
+    elSortedBarExec.style.width = `${sortedExecPct}%`;
+    elSortedBarStall.style.width = `${sortedStallPct}%`;
+
+    const branchlessPct = (branchlessTotalCycles / maxCycles) * 100;
+    elBranchlessBarExec.style.width = `${branchlessPct}%`;
+  }
+
+  // Event Listeners for inputs
+  [elArraySize, elPipePenalty, elThreshold].forEach(input => {
+    input.addEventListener('input', () => {
+      recalculate();
+      resetMini();
+    });
+  });
+
+  // Init on load
+  initMiniData();
+  renderMiniStream();
+  recalculate();
+</script>
+
+</body>
+</html>

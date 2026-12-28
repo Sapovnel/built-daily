@@ -1,0 +1,1 @@
+Same data, same code. Why is the sorted array 6.0× faster? A CPU pipeline flush costs ~15 cycles every time it guesses wrong. Watch a 2-bit branch predictor choke on random data:
