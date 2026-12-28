@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Why Every Download Is a Sawtooth: TCP Congestion Control</title>
+<style>
+  :root {
+    --bg: #0f141c;
+    --card: #18202c;
+    --card-border: #263345;
+    --text: #e6edf3;
+    --text-muted: #8b9bb4;
+    --accent: #38bdf8;
+    --flow1: #38bdf8;
+    --flow2: #f472b6;
+    --bdp: #34d399;
+    --drop: #f87171;
+    --warn: #fbbf24;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --mono: "SF Mono", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    line-height: 1.5;
+    padding: 18px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+  }
+  header {
+    margin-bottom: 20px;
+  }
+  .tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 3px 8px;
+    background: #1e293b;
+    color: var(--accent);
+    border-radius: 4px;
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  h1 {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: #fff;
+    margin-bottom: 8px;
+  }
+  .subtitle {
+    color: var(--text-muted);
+    font-size: 15px;
+    max-width: 780px;
+  }
+  .grid-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 12px 14px;
+  }
+  .stat-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-weight: 500;
+    margin-bottom: 4px;
+  }
+  .stat-val {
+    font-family: var(--mono);
+    font-size: 20px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .stat-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+  .main-panel {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .canvas-wrap {
+    position: relative;
+    width: 100%;
+    margin-bottom: 12px;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    background: #0b0f15;
+    border-radius: 6px;
+    border: 1px solid #1f2a3a;
+  }
+  .chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 8px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .legend-swatch {
+    width: 14px;
+    height: 3px;
+    border-radius: 2px;
+  }
+  .legend-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+  .pipe-view {
+    background: #0b0f15;
+    border: 1px solid #1f2a3a;
+    border-radius: 6px;
+    padding: 12px;
+    margin-bottom: 14px;
+  }
+  .pipe-title {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .bar-container {
+    height: 22px;
+    background: #141b24;
+    border-radius: 4px;
+    overflow: hidden;
+    position: relative;
+    display: flex;
+  }
+  .bar-pipe {
+    background: #2563eb;
+    height: 100%;
+    transition: width 0.1s linear;
+  }
+  .bar-queue {
+    background: #f59e0b;
+    height: 100%;
+    transition: width 0.1s linear;
+  }
+  .bar-marker {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #fff;
+    pointer-events: none;
+  }
+  .controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 14px 18px;
+    padding: 14px 0 6px;
+    border-top: 1px solid var(--card-border);
+  }
+  .ctrl-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .ctrl-label-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--text);
+  }
+  .ctrl-val {
+    font-family: var(--mono);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 3px;
+    background: #263345;
+    outline: none;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+  input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+    border: none;
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--card-border);
+  }
+  button, .toggle-btn {
+    background: #222e3e;
+    color: #fff;
+    border: 1px solid #33445b;
+    border-radius: 6px;
+    padding: 7px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.15s;
+  }
+  button:hover, .toggle-btn:hover {
+    background: #2b3b4f;
+  }
+  button.active, .toggle-btn.active {
+    background: var(--accent);
+    color: #04101d;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .btn-primary {
+    background: #0284c7;
+    border-color: #0284c7;
+    color: #fff;
+  }
+  .btn-primary:hover {
+    background: #0369a1;
+  }
+  .explainer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .info-box {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    font-size: 13px;
+  }
+  .info-box h2 {
+    font-size: 14px;
+    color: #fff;
+    margin-bottom: 8px;
+    font-weight: 600;
+  }
+  .info-box p {
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+  .info-box p:last-child {
+    margin-bottom: 0;
+  }
+  .formula-pill {
+    font-family: var(--mono);
+    background: #0b0f15;
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #38bdf8;
+    font-size: 12px;
+    border: 1px solid #1f2a3a;
+  }
+  .history-box {
+    background: #1e1b12;
+    border: 1px solid #4a3c1c;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+    font-size: 13px;
+  }
+  .history-box h3 {
+    color: var(--warn);
+    font-size: 14px;
+    margin-bottom: 6px;
+  }
+  .history-box p {
+    color: #d4c5a5;
+  }
+  .sources-box {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+    font-size: 13px;
+  }
+  .sources-box h2 {
+    font-size: 14px;
+    color: #fff;
+    margin-bottom: 10px;
+    font-weight: 600;
+  }
+  .sources-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .sources-list a {
+    color: var(--accent);
+    text-decoration: underline;
+    font-weight: 500;
+  }
+  .sources-list a:hover {
+    color: #7dd3fc;
+  }
+  footer {
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 12px 0 24px;
+  }
+</style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Why Every Download Is a Sawtooth: TCP Congestion Control Explained">
+<meta property="og:description" content="Interactive simulator of TCP Reno vs Tahoe, bufferbloat, and AIMD fairness">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-28-tcp-congestion-control-sawtooth/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-28-tcp-congestion-control-sawtooth/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Why Every Download Is a Sawtooth: TCP Congestion Control Explained">
+<meta name="twitter:description" content="Interactive simulator of TCP Reno vs Tahoe, bufferbloat, and AIMD fairness">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-28-tcp-congestion-control-sawtooth/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <span class="tag">Interactive Systems Explainer</span>
+    <h1>Why every download is a sawtooth: TCP congestion control</h1>
+    <p class="subtitle">
+      TCP cannot ask the internet how fast it is. Instead, it aggressively ramps up speed until it causes a packet drop, slashes its window in half, and repeats. This is AIMD (Additive Increase, Multiplicative Decrease).
+    </p>
+  </header>
+
+  <!-- Key Metrics Row -->
+  <div class="grid-stats">
+    <div class="stat-card">
+      <div class="stat-label">Ideal Pipe (BDP)</div>
+      <div class="stat-val" id="stat-bdp">40 pkts</div>
+      <div class="stat-sub" id="stat-bdp-bytes">60.0 KB (no queuing)</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Congestion Window (cwnd)</div>
+      <div class="stat-val" id="stat-cwnd" style="color: var(--flow1);">30 pkts</div>
+      <div class="stat-sub" id="stat-state">State: Congestion Avoidance</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Measured RTT (Latency)</div>
+      <div class="stat-val" id="stat-rtt">40.0 ms</div>
+      <div class="stat-sub" id="stat-bloat">+0.0 ms queue delay (0%)</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Link Throughput</div>
+      <div class="stat-val" id="stat-tput">12.0 Mbps</div>
+      <div class="stat-sub" id="stat-loss">0 drops this RTT</div>
+    </div>
+  </div>
+
+  <!-- Main Canvas & Pipe Simulation -->
+  <div class="main-panel">
+    <div class="canvas-wrap">
+      <canvas id="cwndChart" width="900" height="260"></canvas>
+    </div>
+
+    <div class="chart-legend">
+      <div class="legend-item">
+        <div class="legend-swatch" style="background: var(--flow1);"></div>
+        <span>Flow 1 cwnd</span>
+      </div>
+      <div class="legend-item" id="legend-f2" style="display:none;">
+        <div class="legend-swatch" style="background: var(--flow2);"></div>
+        <span>Flow 2 cwnd</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background: var(--bdp); border-top: 1px dashed var(--bdp);"></div>
+        <span>BDP (Bandwidth-Delay Product)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-swatch" style="background: var(--warn); border-top: 1px dashed var(--warn);"></div>
+        <span>BDP + Buffer limit (Drop ceiling)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot" style="background: var(--drop);"></div>
+        <span>Packet Drop (Loss event)</span>
+      </div>
+    </div>
+
+    <!-- Bottleneck visualizer -->
+    <div class="pipe-view" style="margin-top: 14px;">
+      <div class="pipe-title">
+        <span>Bottleneck Flight + Buffer State</span>
+        <span id="pipe-detail">0 / 60 packets in-flight (0 in router queue)</span>
+      </div>
+      <div class="bar-container">
+        <div class="bar-pipe" id="bar-pipe" style="width: 50%;"></div>
+        <div class="bar-queue" id="bar-queue" style="width: 0%;"></div>
+        <div class="bar-marker" id="bar-bdp-marker" style="left: 66.6%;"></div>
+      </div>
+      <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+        <span>0 pkts</span>
+        <span id="bdp-marker-label">BDP: 40 pkts</span>
+        <span id="pipe-max-label">Capacity + Buffer: 60 pkts</span>
+      </div>
+    </div>
+
+    <!-- Interactive Controls -->
+    <div class="controls-grid">
+      <div class="ctrl-group">
+        <div class="ctrl-label-row">
+          <label for="bw-input">Bottleneck Bandwidth</label>
+          <span class="ctrl-val" id="bw-val">12 Mbps</span>
+        </div>
+        <input type="range" id="bw-input" min="4" max="40" step="2" value="12">
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label-row">
+          <label for="rtt-input">Base Round-Trip (RTT)</label>
+          <span class="ctrl-val" id="rtt-val">40 ms</span>
+        </div>
+        <input type="range" id="rtt-input" min="10" max="100" step="5" value="40">
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label-row">
+          <label for="buffer-input">Router Buffer Size</label>
+          <span class="ctrl-val" id="buffer-val">20 pkts</span>
+        </div>
+        <input type="range" id="buffer-input" min="0" max="80" step="5" value="20">
+      </div>
+
+      <div class="ctrl-group">
+        <div class="ctrl-label-row">
+          <label for="loss-input">Random Wireless Loss</label>
+          <span class="ctrl-val" id="loss-val">0.0%</span>
+        </div>
+        <input type="range" id="loss-input" min="0" max="5" step="0.5" value="0">
+      </div>
+    </div>
+
+    <!-- Control Buttons -->
+    <div class="btn-row">
+      <button type="button" id="play-pause-btn" class="btn-primary">Pause</button>
+      <button type="button" id="step-btn">Step 1 RTT</button>
+      <button type="button" id="reset-btn">Reset</button>
+
+      <span style="color: var(--card-border); margin: 0 4px;">|</span>
+
+      <span style="font-size: 13px; color: var(--text-muted);">Algorithm:</span>
+      <button type="button" class="toggle-btn active" id="algo-reno">Reno (Fast Recovery: cwnd/2)</button>
+      <button type="button" class="toggle-btn" id="algo-tahoe">Tahoe (Reset cwnd to 1)</button>
+
+      <span style="color: var(--card-border); margin: 0 4px;">|</span>
+
+      <button type="button" class="toggle-btn" id="toggle-two-flows">Add 2nd Flow (Fairness Demo)</button>
+    </div>
+  </div>
+
+  <!-- Educational Explainer Cards -->
+  <div class="explainer-grid">
+    <div class="info-box">
+      <h2>1. The Four Phases of TCP</h2>
+      <p>
+        <strong>Slow Start:</strong> Starts at 1 MSS (1,500 bytes) and doubles every RTT (<span class="formula-pill">cwnd *= 2</span>). Fast exponential ramp until reaching <span class="formula-pill">ssthresh</span>.
+      </p>
+      <p>
+        <strong>Congestion Avoidance:</strong> Probes gently, adding only 1 MSS per RTT (<span class="formula-pill">cwnd += 1</span>).
+      </p>
+      <p>
+        <strong>Multiplicative Decrease:</strong> At packet loss, <span class="formula-pill">ssthresh = cwnd / 2</span>. Reno continues from the new ssthresh without waiting; Tahoe collapses to 1.
+      </p>
+    </div>
+
+    <div class="info-box">
+      <h2>2. Bandwidth-Delay Product &amp; Bufferbloat</h2>
+      <p>
+        <span class="formula-pill">BDP = Bandwidth × Base RTT</span>. It is the volume of bits in transit inside the physical fiber/wire.
+      </p>
+      <p>
+        When <span class="formula-pill">cwnd &gt; BDP</span>, the wire is already 100% full; the excess packets sit inside router memory buffers.
+      </p>
+      <p>
+        <strong>Bufferbloat:</strong> A huge router buffer does not give you more bandwidth—it only increases queue delay, inflating your ping from 40 ms to 60+ ms!
+      </p>
+    </div>
+
+    <div class="info-box">
+      <h2>3. AIMD Fairness: Why Flows Share Equally</h2>
+      <p>
+        When two senders share a bottleneck, Additive Increase (+1) slopes both up along a 45° trajectory.
+      </p>
+      <p>
+        Multiplicative Decrease (/ 2) shrinks the larger sender by a much larger absolute number of packets.
+      </p>
+      <p>
+        Repeated over several sawteeth, any two competing flows converge to an exact 50 / 50 share, regardless of who started first.
+      </p>
+    </div>
+  </div>
+
+  <!-- Historical Story -->
+  <div class="history-box">
+    <h3>The 1986 Internet Collapse</h3>
+    <p>
+      In October 1986, data throughput between Lawrence Berkeley Laboratory and UC Berkeley (separated by just 400 meters of campus cable) collapsed from <strong>32 Kbps to 40 bps</strong>—a 99.9% loss of throughput. Senders flooded dropped packets so aggressively that the bottleneck spent all its time transmitting duplicates. Engineer Van Jacobson diagnosed that TCP was violating the "conservation of packets" principle and authored the slow-start and AIMD algorithms running in this simulator.
+    </p>
+  </div>
+
+  <!-- Sources Section (Required) -->
+  <div class="sources-box">
+    <h2>Read the source</h2>
+    <ul class="sources-list">
+      <li>
+        <a href="https://ee.lbl.gov/papers/congavoid.pdf" target="_blank" rel="noopener noreferrer">Congestion Avoidance and Control (Jacobson &amp; Karels, SIGCOMM 1988)</a>
+        <div>The foundational paper that introduced Slow-Start, Congestion Avoidance, Fast Retransmit, and RTT variance estimation after the 1986 collapse.</div>
+      </li>
+      <li>
+        <a href="https://rfc-editor.org/rfc/rfc5681" target="_blank" rel="noopener noreferrer">RFC 5681: TCP Congestion Control (Allman, Paxson, Blanton, 2009)</a>
+        <div>The IETF standard specification detailing the four intertwined algorithms: slow start, congestion avoidance, fast retransmit, and fast recovery.</div>
+      </li>
+    </ul>
+    <div style="margin-top: 10px; font-size: 11px; color: var(--text-muted);">
+      Assumptions in this model: Packet MSS = 1,500 bytes (12,000 bits); single bottleneck FIFO drop-tail queue; acknowledgments are instantaneous per RTT round; deterministic link capacity.
+    </div>
+  </div>
+
+  <footer>
+    Day 9 · built daily
+  </footer>
+</div>
+
+<script>
+(function() {
+  // Constants
+  const MSS_BYTES = 1500;
+  const MSS_BITS = MSS_BYTES * 8; // 12,000 bits
+
+  // Simulator state
+  let config = {
+    bwMbps: 12,
+    baseRttMs: 40,
+    bufferPkts: 20,
+    randomLossPct: 0.0,
+    algo: 'reno', // 'reno' or 'tahoe'
+    twoFlows: false
+  };
+
+  let state = {
+    rttIndex: 0,
+    flow1: {
+      cwnd: 1,
+      ssthresh: 32,
+      phase: 'Slow Start',
+      drops: 0
+    },
+    flow2: {
+      cwnd: 1,
+      ssthresh: 32,
+      phase: 'Slow Start',
+      drops: 0,
+      active: false
+    },
+    queue: 0,
+    measuredRttMs: 40,
+    history: [] // {rttIndex, cwnd1, cwnd2, queue, dropped1, dropped2, bdp, capacity}
+  };
+
+  let isPlaying = true;
+  let animTimer = null;
+
+  // DOM Elements
+  const elBwInput = document.getElementById('bw-input');
+  const elRttInput = document.getElementById('rtt-input');
+  const elBufInput = document.getElementById('buffer-input');
+  const elLossInput = document.getElementById('loss-input');
+
+  const elBwVal = document.getElementById('bw-val');
+  const elRttVal = document.getElementById('rtt-val');
+  const elBufVal = document.getElementById('buffer-val');
+  const elLossVal = document.getElementById('loss-val');
+
+  const elStatBdp = document.getElementById('stat-bdp');
+  const elStatBdpBytes = document.getElementById('stat-bdp-bytes');
+  const elStatCwnd = document.getElementById('stat-cwnd');
+  const elStatState = document.getElementById('stat-state');
+  const elStatRtt = document.getElementById('stat-rtt');
+  const elStatBloat = document.getElementById('stat-bloat');
+  const elStatTput = document.getElementById('stat-tput');
+  const elStatLoss = document.getElementById('stat-loss');
+
+  const elBarPipe = document.getElementById('bar-pipe');
+  const elBarQueue = document.getElementById('bar-queue');
+  const elBarMarker = document.getElementById('bar-bdp-marker');
+  const elPipeDetail = document.getElementById('pipe-detail');
+  const elBdpMarkerLabel = document.getElementById('bdp-marker-label');
+  const elPipeMaxLabel = document.getElementById('pipe-max-label');
+
+  const btnPlay = document.getElementById('play-pause-btn');
+  const btnStep = document.getElementById('step-btn');
+  const btnReset = document.getElementById('reset-btn');
+  const btnReno = document.getElementById('algo-reno');
+  const btnTahoe = document.getElementById('algo-tahoe');
+  const btnTwoFlows = document.getElementById('toggle-two-flows');
+  const elLegendF2 = document.getElementById('legend-f2');
+
+  const canvas = document.getElementById('cwndChart');
+  const ctx = canvas.getContext('2d');
+
+  function calculateBDP() {
+    // bits in flight during base RTT: (bw in bps) * (rtt in s)
+    const bdpBits = (config.bwMbps * 1e6) * (config.baseRttMs / 1000);
+    return Math.round(bdpBits / MSS_BITS);
+  }
+
+  function getCapacity() {
+    return calculateBDP() + config.bufferPkts;
+  }
+
+  function resetSim() {
+    const bdp = calculateBDP();
+    state.rttIndex = 0;
+    state.flow1 = {
+      cwnd: 1,
+      ssthresh: Math.max(16, Math.floor(bdp)),
+      phase: 'Slow Start',
+      drops: 0
+    };
+    state.flow2 = {
+      cwnd: 1,
+      ssthresh: Math.max(16, Math.floor(bdp)),
+      phase: 'Slow Start',
+      drops: 0,
+      active: config.twoFlows
+    };
+    state.queue = 0;
+    state.measuredRttMs = config.baseRttMs;
+    state.history = [];
+
+    // Pre-populate realistic sawtooth history so page looks immediately educational
+    const preRunSteps = config.twoFlows ? 90 : 85;
+    for (let i = 0; i < preRunSteps; i++) {
+      stepSimulation(false);
+    }
+    updateUI();
+    drawChart();
+  }
+
+  function stepFlow(flow, totalCwnd, capacity, bdp, isRandomLoss) {
+    let dropped = false;
+
+    // Check if link + buffer capacity was exceeded in previous round
+    if (totalCwnd > capacity || isRandomLoss) {
+      dropped = true;
+      flow.drops++;
+      flow.ssthresh = Math.max(2, Math.floor(flow.cwnd / 2));
+      if (config.algo === 'reno') {
+        flow.cwnd = flow.ssthresh;
+        flow.phase = 'Fast Recovery / Congestion Avoidance';
+      } else {
+        flow.cwnd = 1;
+        flow.phase = 'Slow Start (Tahoe Reset)';
+      }
+    } else {
+      // Normal progress
+      if (flow.cwnd < flow.ssthresh) {
+        // Slow start: doubles every RTT
+        flow.cwnd = flow.cwnd * 2;
+        flow.phase = 'Slow Start';
+      } else {
+        // Congestion avoidance: +1 MSS per RTT
+        flow.cwnd = flow.cwnd + 1;
+        flow.phase = 'Congestion Avoidance';
+      }
+    }
+    return dropped;
+  }
+
+  function stepSimulation(recordHistory = true) {
+    state.rttIndex++;
+    const bdp = calculateBDP();
+    const capacity = getCapacity();
+
+    // Check if buffer is filled from previous round
+    const inFlightPrev = state.flow1.cwnd + (config.twoFlows ? state.flow2.cwnd : 0);
+    const queuedPrev = Math.max(0, inFlightPrev - bdp);
+    state.queue = Math.min(config.bufferPkts, queuedPrev);
+
+    // Latency calculation: base RTT + queue delay
+    // Queue delay = queued packets / service rate (packets/sec)
+    const packetsPerSec = (config.bwMbps * 1e6) / MSS_BITS;
+    const queueDelayMs = packetsPerSec > 0 ? (state.queue / packetsPerSec) * 1000 : 0;
+    state.measuredRttMs = config.baseRttMs + queueDelayMs;
+
+    // Check random loss
+    const randomLoss1 = Math.random() * 100 < config.randomLossPct;
+    const randomLoss2 = config.twoFlows && (Math.random() * 100 < config.randomLossPct);
+
+    // Step flows
+    const drop1 = stepFlow(state.flow1, inFlightPrev, capacity, bdp, randomLoss1);
+    let drop2 = false;
+    if (config.twoFlows) {
+      drop2 = stepFlow(state.flow2, inFlightPrev, capacity, bdp, randomLoss2);
+    }
+
+    if (recordHistory) {
+      state.history.push({
+        rttIndex: state.rttIndex,
+        cwnd1: state.flow1.cwnd,
+        cwnd2: config.twoFlows ? state.flow2.cwnd : 0,
+        queue: state.queue,
+        rtt: state.measuredRttMs,
+        dropped1: drop1,
+        dropped2: drop2,
+        bdp: bdp,
+        capacity: capacity
+      });
+
+      // Keep sliding window of 120 points
+      if (state.history.length > 130) {
+        state.history.shift();
+      }
+    } else {
+      // Just keep minimal window during prefill
+      state.history.push({
+        rttIndex: state.rttIndex,
+        cwnd1: state.flow1.cwnd,
+        cwnd2: config.twoFlows ? state.flow2.cwnd : 0,
+        queue: state.queue,
+        rtt: state.measuredRttMs,
+        dropped1: drop1,
+        dropped2: drop2,
+        bdp: bdp,
+        capacity: capacity
+      });
+      if (state.history.length > 130) state.history.shift();
+    }
+  }
+
+  function updateUI() {
+    const bdp = calculateBDP();
+    const capacity = getCapacity();
+    const inFlight = state.flow1.cwnd + (config.twoFlows ? state.flow2.cwnd : 0);
+
+    // Stats
+    elStatBdp.textContent = `${bdp} pkts`;
+    elStatBdpBytes.textContent = `${(bdp * MSS_BYTES / 1024).toFixed(1)} KB (no queuing)`;
+
+    if (config.twoFlows) {
+      elStatCwnd.textContent = `F1: ${state.flow1.cwnd} | F2: ${state.flow2.cwnd}`;
+      elStatState.textContent = `Flow 1: ${state.flow1.phase}`;
+    } else {
+      elStatCwnd.textContent = `${state.flow1.cwnd} pkts`;
+      elStatState.textContent = `Phase: ${state.flow1.phase}`;
+    }
+
+    const bloatMs = state.measuredRttMs - config.baseRttMs;
+    const bloatPct = ((bloatMs / config.baseRttMs) * 100).toFixed(0);
+    elStatRtt.textContent = `${state.measuredRttMs.toFixed(1)} ms`;
+    elStatBloat.textContent = `+${bloatMs.toFixed(1)} ms queue delay (${bloatPct}%)`;
+
+    // Effective throughput
+    // If inFlight >= BDP, throughput is 100% of bandwidth; otherwise inFlight / BDP
+    const util = Math.min(1.0, inFlight / Math.max(1, bdp));
+    const currentMbps = (config.bwMbps * util).toFixed(1);
+    elStatTput.textContent = `${currentMbps} Mbps`;
+    const lastPoint = state.history[state.history.length - 1];
+    const dropText = lastPoint && (lastPoint.dropped1 || lastPoint.dropped2) ? 'DROP EVENT' : '0 drops this RTT';
+    elStatLoss.textContent = dropText;
+    elStatLoss.style.color = (dropText === 'DROP EVENT') ? 'var(--drop)' : 'var(--text-muted)';
+
+    // Pipe visualization
+    const maxVisual = Math.max(capacity, 1);
+    const pipeFill = Math.min(inFlight, bdp) / maxVisual * 100;
+    const queueFill = state.queue / maxVisual * 100;
+    const bdpMarkerPos = (bdp / maxVisual) * 100;
+
+    elBarPipe.style.width = `${pipeFill}%`;
+    elBarQueue.style.width = `${queueFill}%`;
+    elBarMarker.style.left = `${bdpMarkerPos}%`;
+    elPipeDetail.textContent = `${inFlight} in-flight (${state.queue} in router queue of max ${config.bufferPkts})`;
+    elBdpMarkerLabel.textContent = `BDP: ${bdp} pkts`;
+    elPipeMaxLabel.textContent = `Capacity: ${capacity} pkts`;
+  }
+
+  function drawChart() {
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if (state.history.length < 2) return;
+
+    const padLeft = 46;
+    const padRight = 20;
+    const padTop = 24;
+    const padBottom = 28;
+
+    const chartW = w - padLeft - padRight;
+    const chartH = h - padTop - padBottom;
+
+    // Determine Y scale
+    let maxCwnd = 0;
+    for (const d of state.history) {
+      if (d.cwnd1 > maxCwnd) maxCwnd = d.cwnd1;
+      if (d.cwnd2 > maxCwnd) maxCwnd = d.cwnd2;
+      if (d.capacity > maxCwnd) maxCwnd = d.capacity;
+    }
+    const maxY = Math.ceil((maxCwnd * 1.15) / 10) * 10 || 40;
+
+    function xPos(index) {
+      return padLeft + (index / (state.history.length - 1)) * chartW;
+    }
+
+    function yPos(val) {
+      return padTop + chartH - (val / maxY) * chartH;
+    }
+
+    // Grid lines & Y labels
+    ctx.strokeStyle = '#1b2432';
+    ctx.lineWidth = 1;
+    ctx.fillStyle = '#64748b';
+    ctx.font = '10px "SF Mono", Consolas, monospace';
+    ctx.textAlign = 'right';
+
+    const ySteps = 4;
+    for (let i = 0; i <= ySteps; i++) {
+      const yVal = Math.round((maxY / ySteps) * i);
+      const y = yPos(yVal);
+      ctx.beginPath();
+      ctx.moveTo(padLeft, y);
+      ctx.lineTo(w - padRight, y);
+      ctx.stroke();
+      ctx.fillText(yVal + 'p', padLeft - 6, y + 3);
+    }
+
+    // Draw BDP Reference line
+    const lastBdp = state.history[state.history.length - 1].bdp;
+    const bdpY = yPos(lastBdp);
+    ctx.strokeStyle = '#34d399';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(padLeft, bdpY);
+    ctx.lineTo(w - padRight, bdpY);
+    ctx.stroke();
+
+    // Draw Drop Ceiling (BDP + buffer) line
+    const lastCap = state.history[state.history.length - 1].capacity;
+    const capY = yPos(lastCap);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(padLeft, capY);
+    ctx.lineTo(w - padRight, capY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw Flow 1 cwnd line
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    state.history.forEach((d, i) => {
+      const x = xPos(i);
+      const y = yPos(d.cwnd1);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // Draw Flow 2 if enabled
+    if (config.twoFlows) {
+      ctx.strokeStyle = '#f472b6';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      state.history.forEach((d, i) => {
+        const x = xPos(i);
+        const y = yPos(d.cwnd2);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    // Draw drop markers (red dots)
+    state.history.forEach((d, i) => {
+      if (d.dropped1) {
+        const x = xPos(i);
+        const y = yPos(d.cwnd1);
+        ctx.fillStyle = '#f87171';
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (d.dropped2 && config.twoFlows) {
+        const x = xPos(i);
+        const y = yPos(d.cwnd2);
+        ctx.fillStyle = '#f87171';
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+
+    // X-Axis labels
+    ctx.fillStyle = '#64748b';
+    ctx.textAlign = 'center';
+    const firstRtt = state.history[0].rttIndex;
+    const lastRtt = state.history[state.history.length - 1].rttIndex;
+    ctx.fillText(`RTT #${firstRtt}`, padLeft, h - 8);
+    ctx.fillText(`RTT #${Math.round((firstRtt + lastRtt) / 2)}`, padLeft + chartW / 2, h - 8);
+    ctx.fillText(`RTT #${lastRtt} (now)`, w - padRight - 10, h - 8);
+  }
+
+  function loop() {
+    if (isPlaying) {
+      stepSimulation(true);
+      updateUI();
+      drawChart();
+    }
+  }
+
+  function startLoop() {
+    if (!animTimer) {
+      animTimer = setInterval(loop, 220);
+    }
+  }
+
+  function stopLoop() {
+    if (animTimer) {
+      clearInterval(animTimer);
+      animTimer = null;
+    }
+  }
+
+  // Event Listeners
+  elBwInput.addEventListener('input', (e) => {
+    config.bwMbps = parseFloat(e.target.value);
+    elBwVal.textContent = `${config.bwMbps} Mbps`;
+    updateUI();
+    drawChart();
+  });
+
+  elRttInput.addEventListener('input', (e) => {
+    config.baseRttMs = parseFloat(e.target.value);
+    elRttVal.textContent = `${config.baseRttMs} ms`;
+    updateUI();
+    drawChart();
+  });
+
+  elBufInput.addEventListener('input', (e) => {
+    config.bufferPkts = parseInt(e.target.value, 10);
+    elBufVal.textContent = `${config.bufferPkts} pkts`;
+    updateUI();
+    drawChart();
+  });
+
+  elLossInput.addEventListener('input', (e) => {
+    config.randomLossPct = parseFloat(e.target.value);
+    elLossVal.textContent = `${config.randomLossPct.toFixed(1)}%`;
+  });
+
+  btnPlay.addEventListener('click', () => {
+    isPlaying = !isPlaying;
+    btnPlay.textContent = isPlaying ? 'Pause' : 'Resume';
+    btnPlay.classList.toggle('btn-primary', isPlaying);
+  });
+
+  btnStep.addEventListener('click', () => {
+    if (isPlaying) {
+      isPlaying = false;
+      btnPlay.textContent = 'Resume';
+      btnPlay.classList.remove('btn-primary');
+    }
+    stepSimulation(true);
+    updateUI();
+    drawChart();
+  });
+
+  btnReset.addEventListener('click', () => {
+    resetSim();
+  });
+
+  btnReno.addEventListener('click', () => {
+    config.algo = 'reno';
+    btnReno.classList.add('active');
+    btnTahoe.classList.remove('active');
+  });
+
+  btnTahoe.addEventListener('click', () => {
+    config.algo = 'tahoe';
+    btnTahoe.classList.add('active');
+    btnReno.classList.remove('active');
+  });
+
+  btnTwoFlows.addEventListener('click', () => {
+    config.twoFlows = !config.twoFlows;
+    btnTwoFlows.classList.toggle('active', config.twoFlows);
+    btnTwoFlows.textContent = config.twoFlows ? '2 Flows Active (Fairness)' : 'Add 2nd Flow (Fairness Demo)';
+    elLegendF2.style.display = config.twoFlows ? 'flex' : 'none';
+    if (config.twoFlows) {
+      // Offset flow 2 so visitors can witness convergence
+      state.flow2.cwnd = 2;
+      state.flow2.ssthresh = 8;
+    }
+    resetSim();
+  });
+
+  // Handle responsive canvas sizing
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0) {
+      canvas.width = rect.width * (window.devicePixelRatio || 1);
+      canvas.height = 240 * (window.devicePixelRatio || 1);
+      ctx.scale(window.devicePixelRatio || 1, window.devicePixelRatio || 1);
+      canvas.style.height = '240px';
+      drawChart();
+    }
+  }
+
+  window.addEventListener('resize', resizeCanvas);
+
+  // Initialize
+  resetSim();
+  resizeCanvas();
+  startLoop();
+})();
+</script>
+</body>
+</html>

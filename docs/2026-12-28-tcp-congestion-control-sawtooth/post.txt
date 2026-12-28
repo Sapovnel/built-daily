@@ -1,0 +1,1 @@
+Every TCP download intentionally overshoots link capacity until a packet drops. At 12 Mbps and 40 ms RTT, the ideal pipe is 40 packets—TCP pushes to 60, inflates latency to 60 ms, then slashes its window to 30.
