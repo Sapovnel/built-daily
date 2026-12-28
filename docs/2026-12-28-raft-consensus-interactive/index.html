@@ -14,7 +14,7 @@
     --accent: #38bdf8;
     --leader: #10b981;
     --candidate: #f59e0b;
-    --follower: #64748b;
+    --follower: #94a3b8;
     --dead: #ef4444;
     --committed: #059669;
     --uncommitted: #d97706;
@@ -48,7 +48,7 @@
 
   .badge {
     display: inline-block;
-    font-size: 11px;
+    font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.08em;
     font-weight: 700;
@@ -96,7 +96,7 @@
   }
 
   .metric-label {
-    font-size: 11px;
+    font-size: 12px;
     text-transform: uppercase;
     letter-spacing: 0.05em;
     color: var(--text-muted);
@@ -146,7 +146,7 @@
   button:hover { background: #27354a; }
 
   button.btn-primary {
-    background: #0284c7;
+    background: #0369a1;
     color: #fff;
     border-color: #38bdf8;
   }
@@ -227,8 +227,8 @@
     bottom: 8px;
     left: 8px;
     right: 8px;
-    font-size: 11px;
-    color: #64748b;
+    font-size: 12px;
+    color: #94a3b8;
     background: rgba(11, 15, 23, 0.85);
     padding: 4px 8px;
     border-radius: 4px;
@@ -256,7 +256,7 @@
 
   .server-pill {
     font-weight: 700;
-    font-size: 11px;
+    font-size: 12px;
     padding: 2px 6px;
     border-radius: 4px;
     min-width: 72px;
@@ -279,7 +279,7 @@
 
   .log-box {
     font-family: monospace;
-    font-size: 10px;
+    font-size: 12px;
     padding: 2px 5px;
     border-radius: 3px;
     border: 1px solid;
@@ -302,7 +302,7 @@
   .log-empty {
     color: #475569;
     font-style: italic;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   /* Activity Feed */
@@ -310,7 +310,7 @@
     height: 160px;
     overflow-y: auto;
     font-family: monospace;
-    font-size: 11px;
+    font-size: 12px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -366,15 +366,15 @@
     padding: 2px 4px;
     border-radius: 3px;
     color: var(--accent);
-    font-size: 11px;
+    font-size: 12px;
   }
 
   footer {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 11px;
-    color: #64748b;
+    font-size: 12px;
+    color: #94a3b8;
     padding: 8px 0 16px;
     border-top: 1px solid var(--card-border);
   }
@@ -458,7 +458,7 @@
     <div class="card">
       <div class="card-title">
         <span>Node Ring &amp; Flying Messages</span>
-        <span style="font-size: 11px; text-transform: none; color: #64748b;">Click any node to toggle Crash / Revive</span>
+        <span style="font-size: 12px; text-transform: none; color: #94a3b8;">Click any node to toggle Crash / Revive</span>
       </div>
       <div class="canvas-container">
         <canvas id="raft-canvas" width="600" height="520"></canvas>
@@ -471,7 +471,7 @@
       <div class="card" style="flex: 1;">
         <div class="card-title">
           <span>Server Replicated Logs</span>
-          <span style="font-size: 11px; text-transform: none;">
+          <span style="font-size: 12px; text-transform: none;">
             <span style="color:#34d399;">■</span> Committed (3+ nodes) &nbsp;
             <span style="color:#fbbf24;">□</span> Uncommitted
           </span>
@@ -484,7 +484,7 @@
       <div class="card">
         <div class="card-title">
           <span>Live Consensus Feed</span>
-          <button id="btn-clear-feed" style="padding: 2px 8px; font-size: 11px; background: transparent; border: 1px solid #334155;">Clear</button>
+          <button id="btn-clear-feed" style="padding: 2px 8px; font-size: 12px; background: transparent; border: 1px solid #334155;">Clear</button>
         </div>
         <div class="event-feed" id="event-feed">
           <!-- Populated by JS -->
@@ -1028,7 +1028,7 @@
       } else if (msg.type === 'VoteResponse') {
         ctx.fillStyle = msg.data.voteGranted ? '#10b981' : '#ef4444';
       } else if (msg.type === 'AppendEntries') {
-        ctx.fillStyle = msg.data.entries && msg.data.entries.length > 0 ? '#38bdf8' : '#64748b';
+        ctx.fillStyle = msg.data.entries && msg.data.entries.length > 0 ? '#38bdf8' : '#94a3b8';
       } else {
         ctx.fillStyle = msg.data.success ? '#10b981' : '#f43f5e';
       }

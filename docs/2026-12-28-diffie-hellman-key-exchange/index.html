@@ -10,7 +10,7 @@
       --card: #18202c;
       --card-border: #273549;
       --text: #e6edf3;
-      --text-muted: #94a3b8;
+      --text-muted: #b0bccb;
       --alice: #38bdf8;
       --alice-bg: rgba(56, 189, 248, 0.12);
       --bob: #34d399;
@@ -45,7 +45,7 @@
 
     .badge {
       display: inline-block;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
@@ -140,14 +140,14 @@
     }
 
     .actor-tag {
-      font-size: 11px;
+      font-size: 12px;
       padding: 2px 6px;
       border-radius: 4px;
       font-weight: 600;
     }
 
     .tag-private { background: rgba(255, 255, 255, 0.08); color: var(--text-muted); }
-    .tag-public { background: rgba(245, 158, 11, 0.2); color: var(--wire); }
+    .tag-public { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
 
     .actor-alice .actor-name { color: var(--alice); }
     .actor-wire  .actor-name { color: var(--wire); }
@@ -191,7 +191,7 @@
     }
 
     .arrow-flow {
-      font-size: 11px;
+      font-size: 12px;
       color: var(--text-muted);
       text-align: center;
       margin: 4px 0;
@@ -244,7 +244,7 @@
     }
 
     .calc-step .math-label {
-      font-size: 10px;
+      font-size: 12px;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--text-muted);
@@ -286,7 +286,7 @@
     }
 
     .shared-pill {
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 700;
       padding: 3px 8px;
       background: #22c55e22;
@@ -415,7 +415,7 @@
     footer {
       text-align: center;
       font-size: 12px;
-      color: #64748b;
+      color: #94a3b8;
       margin-top: 32px;
     }
   </style>
@@ -505,7 +505,7 @@
             <div>• Common Yellow</div>
             <div>• Alice's Mixture A (Orange) → Bob</div>
             <div>• Bob's Mixture B (Teal) → Alice</div>
-            <div style="margin-top: 6px; color: var(--text-muted); font-size: 11px;">
+            <div style="margin-top: 6px; color: var(--text-muted); font-size: 12px;">
               Eve cannot "un-mix" Orange to extract Alice's Secret Red.
             </div>
           </div>
@@ -572,7 +572,7 @@
           <div class="calc-step">
             <span class="math-label">Step 1: Compute Public A</span>
             <span>A = g<sup>a</sup> mod p</span>
-            <span id="alice-step1-detail" style="font-size: 11px; color: var(--text-muted);">5⁶ mod 23</span>
+            <span id="alice-step1-detail" style="font-size: 12px; color: var(--text-muted);">5⁶ mod 23</span>
             <div class="math-result" id="alice-pub-display">A = 8</div>
           </div>
 
@@ -581,7 +581,7 @@
           <div class="calc-step highlight">
             <span class="math-label">Step 2: Compute Shared Secret</span>
             <span>s = B<sup>a</sup> mod p</span>
-            <span id="alice-step2-detail" style="font-size: 11px; color: var(--text-muted);">19⁶ mod 23</span>
+            <span id="alice-step2-detail" style="font-size: 12px; color: var(--text-muted);">19⁶ mod 23</span>
             <div class="math-result" id="alice-secret-display">s = 2</div>
           </div>
         </div>
@@ -610,7 +610,7 @@
             <div>Bob's Public B = <span id="wire-B">19</span></div>
           </div>
 
-          <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4;">
+          <div style="font-size: 12px; color: var(--text-muted); line-height: 1.4;">
             Neither Alice nor Bob ever sent their secret keys (<span id="wire-hidden-keys">a=6, b=15</span>) or the shared secret (<span id="wire-hidden-s">s=2</span>).
           </div>
         </div>
@@ -630,7 +630,7 @@
           <div class="calc-step">
             <span class="math-label">Step 1: Compute Public B</span>
             <span>B = g<sup>b</sup> mod p</span>
-            <span id="bob-step1-detail" style="font-size: 11px; color: var(--text-muted);">5¹⁵ mod 23</span>
+            <span id="bob-step1-detail" style="font-size: 12px; color: var(--text-muted);">5¹⁵ mod 23</span>
             <div class="math-result" id="bob-pub-display">B = 19</div>
           </div>
 
@@ -639,7 +639,7 @@
           <div class="calc-step highlight">
             <span class="math-label">Step 2: Compute Shared Secret</span>
             <span>s = A<sup>b</sup> mod p</span>
-            <span id="bob-step2-detail" style="font-size: 11px; color: var(--text-muted);">8¹⁵ mod 23</span>
+            <span id="bob-step2-detail" style="font-size: 12px; color: var(--text-muted);">8¹⁵ mod 23</span>
             <div class="math-result" id="bob-secret-display">s = 2</div>
           </div>
         </div>
@@ -651,7 +651,7 @@
         <div class="shared-left">
           <span class="shared-pill">Match Confirmed</span>
           <div>
-            <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">Identical Shared Session Key</div>
+            <div style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">Identical Shared Session Key</div>
             <div style="font-size: 13px; color: #cbd5e1;">s = (g<sup>b</sup>)<sup>a</sup> = (g<sup>a</sup>)<sup>b</sup> = g<sup>ab</sup> mod p</div>
           </div>
         </div>
@@ -674,7 +674,7 @@
         <div class="cracker-panel">
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <strong style="font-size: 14px; color: #fff;">Live Browser Brute-Force</strong>
-            <span style="font-size: 11px; color: var(--text-muted);" id="cracker-target-text">Target: 5^x ≡ 8 (mod 23)</span>
+            <span style="font-size: 12px; color: var(--text-muted);" id="cracker-target-text">Target: 5^x ≡ 8 (mod 23)</span>
           </div>
 
           <button id="btn-crack" class="btn" type="button">
@@ -689,7 +689,7 @@
             <div class="stat-line"><span>Cracked Secret (a):</span> <span id="crack-result" style="color: #4ade80;">—</span></div>
           </div>
 
-          <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4;">
+          <div style="font-size: 12px; color: var(--text-muted); line-height: 1.4;">
             For small primes like 23, your browser finds <code style="font-family:var(--mono);">a=6</code> in microseconds.
           </div>
         </div>
@@ -729,7 +729,7 @@
             </tbody>
           </table>
 
-          <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4;">
+          <div style="font-size: 12px; color: var(--text-muted); line-height: 1.4;">
             Modern algorithms like the General Number Field Sieve (GNFS) improve on brute force, but 2048-bit primes still require far more operations than atoms in the observable universe.
           </div>
         </div>

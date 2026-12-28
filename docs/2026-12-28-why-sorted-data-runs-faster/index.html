@@ -12,7 +12,7 @@
     --card-hover: #26334d;
     --text: #e2e8f0;
     --text-muted: #94a3b8;
-    --text-dim: #64748b;
+    --text-dim: #94a3b8;
     --accent: #38bdf8;
     --accent-dark: #0284c7;
     --success: #34d399;
@@ -49,7 +49,7 @@
     display: inline-block;
     padding: 3px 8px;
     border-radius: 4px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.05em;
     text-transform: uppercase;
@@ -239,7 +239,7 @@
   }
 
   .hint-text {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-dim);
     margin-top: 4px;
   }
@@ -261,7 +261,7 @@
   .tp { color: #38bdf8; }
   .fn { color: #facc15; }
   .op { color: #94a3b8; }
-  .cm { color: #64748b; font-style: italic; }
+  .cm { color: #94a3b8; font-style: italic; }
   .hl { background: rgba(56, 189, 248, 0.15); display: inline-block; width: 100%; border-radius: 2px; }
 
   /* Visual Bar Comparison */
@@ -315,7 +315,7 @@
   .bar-legend {
     display: flex;
     gap: 16px;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-muted);
     margin-top: 8px;
     flex-wrap: wrap;
@@ -394,7 +394,7 @@
     align-items: center;
     justify-content: center;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 12px;
     transition: all 0.2s ease;
   }
 
@@ -448,18 +448,18 @@
 
   .fsm-bits {
     font-family: var(--font-mono);
-    font-size: 10px;
+    font-size: 12px;
     color: var(--text-dim);
   }
 
   .fsm-name {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
     margin: 2px 0;
   }
 
   .fsm-pred {
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
     text-transform: uppercase;
   }
@@ -535,10 +535,17 @@
 
   footer {
     text-align: center;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--text-dim);
     margin-top: 32px;
   }
+
+  /* Phone layout: let grid items shrink, scroll wide code/streams inside their box */
+  .grid-2 > *, .card, .hero-col { min-width: 0; }
+  .hero-banner { grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); }
+  pre { overflow-x: auto; max-width: 100%; }
+  .stream-view { overflow-x: auto; }
+  .fix-grid > *, .fix-box { min-width: 0; }
 </style>
 
 <!-- built-daily:head -->
@@ -927,7 +934,7 @@ sum += data[i] &amp; mask;
       const isTaken = val >= thresh;
       item.innerHTML = `
         <span class="val">${val}</span>
-        <span style="font-size:9px; color:${isTaken ? 'var(--success)' : 'var(--text-dim)'};">${isTaken ? '≥' : '<'}${thresh}</span>
+        <span style="font-size: 12px; color:${isTaken ? 'var(--success)' : 'var(--text-dim)'};">${isTaken ? '≥' : '<'}${thresh}</span>
       `;
       streamView.appendChild(item);
     }
