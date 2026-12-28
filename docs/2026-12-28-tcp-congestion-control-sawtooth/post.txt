@@ -1,1 +1,1 @@
-Every TCP download intentionally overshoots link capacity until a packet drops. At 12 Mbps and 40 ms RTT, the ideal pipe is 40 packets—TCP pushes to 60, inflates latency to 60 ms, then slashes its window to 30.
+At 12 Mbps and 40 ms, the pipe holds 40 packets. TCP pushes anyway: 61 packets, ping climbs from 40 to 60 ms, a packet drops, it cuts to 30. Then does it again, forever. Watch the sawtooth:

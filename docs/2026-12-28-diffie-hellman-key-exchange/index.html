@@ -739,6 +739,11 @@
         <strong>The Man-in-the-Middle Caveat:</strong> Diffie-Hellman guarantees privacy from eavesdroppers, but does <em>not</em> authenticate who you are talking to. If Eve intercepts the initial handshake and speaks to Alice as "Bob" and Bob as "Alice", she can decrypt and re-encrypt everything. That's why real HTTPS pairs Diffie-Hellman (usually modern elliptic curve <strong>X25519</strong>) with <strong>TLS certificates</strong> signed by trusted Certificate Authorities.
       </div>
     </section>
+<section id="read-the-source" style="max-width:860px;margin:32px auto 0;padding:20px;border:1px solid rgba(148,163,184,.35);border-radius:12px;font-size:15px;line-height:1.5">
+  <h2 style="margin:0 0 12px;font-size:18px;color:#f1f5f9">Read the source</h2>
+  <ul style="margin:0;padding-left:20px"><li style="margin:0 0 12px"><a href="https://ee.stanford.edu/~hellman/publications/24.pdf" target="_blank" rel="noopener" style="color:#7dd3fc;font-weight:600;text-decoration:underline">Diffie &amp; Hellman (1976), “New Directions in Cryptography”</a><br><span style="color:#cbd5e1">The original paper that introduced public key exchange.</span></li><li style="margin:0 0 12px"><a href="https://www.rfc-editor.org/rfc/rfc7748" target="_blank" rel="noopener" style="color:#7dd3fc;font-weight:600;text-decoration:underline">RFC 7748: Elliptic Curves for Security (X25519)</a><br><span style="color:#cbd5e1">The elliptic-curve version most HTTPS connections use today.</span></li></ul>
+</section>
+
 
     <footer>
       Day 6 · built daily
