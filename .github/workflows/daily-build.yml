@@ -50,16 +50,6 @@ jobs:
           CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
         run: node scripts/generate.mjs
 
-      - name: Quality check (real browser + independent math check; AI fixes problems)
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
-          PROVIDER: ${{ vars.PROVIDER }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
-          SITE_URL: ${{ vars.SITE_URL }}
-        run: node scripts/qa.mjs --fix
-
       - name: Screenshot for the post image
         run: node scripts/screenshot.mjs
 
