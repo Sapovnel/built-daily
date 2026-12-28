@@ -1,0 +1,1 @@
+Kill 2 of 5 servers: the cluster keeps writing. Kill 3: it instantly freezes. Watch Raft elect leaders, replicate logs across a split network, and guarantee consistency with zero data loss ⚙️

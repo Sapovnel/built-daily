@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Raft Consensus: How 5 Servers Agree When Nodes Die</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --card: #131b2a;
+    --card-border: #22314a;
+    --text: #e2e8f0;
+    --text-muted: #8b9bb4;
+    --accent: #38bdf8;
+    --leader: #10b981;
+    --candidate: #f59e0b;
+    --follower: #64748b;
+    --dead: #ef4444;
+    --committed: #059669;
+    --uncommitted: #d97706;
+    --partition-line: #f43f5e;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.5;
+    padding: 16px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .wrapper {
+    width: 100%;
+    max-width: 1080px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  header {
+    border-bottom: 1px solid var(--card-border);
+    padding-bottom: 12px;
+  }
+
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: #1e293b;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+
+  h1 {
+    font-size: 22px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
+  /* Status Banner */
+  .status-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 12px 16px;
+  }
+
+  .metric-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+
+  .metric {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .metric-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .metric-value {
+    font-size: 17px;
+    font-weight: 700;
+    color: #fff;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .metric-value.ok { color: #34d399; }
+  .metric-value.warn { color: #fbbf24; }
+  .metric-value.danger { color: #f87171; }
+
+  /* Controls Panel */
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 10px 14px;
+  }
+
+  button {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.05s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #1e293b;
+    color: var(--text);
+  }
+
+  button:active { transform: translateY(1px); }
+  button:hover { background: #27354a; }
+
+  button.btn-primary {
+    background: #0284c7;
+    color: #fff;
+    border-color: #38bdf8;
+  }
+  button.btn-primary:hover { background: #0369a1; }
+
+  button.btn-active {
+    background: #881337;
+    border-color: #f43f5e;
+    color: #ffe4e6;
+  }
+
+  .slider-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-left: auto;
+  }
+
+  .slider-control input[type="range"] {
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  /* Main Grid */
+  .sim-grid {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 16px;
+  }
+
+  @media (max-width: 860px) {
+    .sim-grid { grid-template-columns: 1fr; }
+    .slider-control { margin-left: 0; width: 100%; }
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 14px;
+    position: relative;
+  }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  /* Canvas Area */
+  .canvas-container {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1.15;
+    max-height: 440px;
+    background: #080d14;
+    border-radius: 6px;
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .canvas-hint {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    right: 8px;
+    font-size: 11px;
+    color: #64748b;
+    background: rgba(11, 15, 23, 0.85);
+    padding: 4px 8px;
+    border-radius: 4px;
+    text-align: center;
+    pointer-events: none;
+  }
+
+  /* Logs view */
+  .server-logs {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12px;
+  }
+
+  .server-log-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #080d14;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    padding: 6px 10px;
+  }
+
+  .server-pill {
+    font-weight: 700;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    min-width: 72px;
+    text-align: center;
+  }
+
+  .pill-leader { background: #065f46; color: #a7f3d0; }
+  .pill-candidate { background: #78350f; color: #fde68a; }
+  .pill-follower { background: #1e293b; color: #94a3b8; }
+  .pill-dead { background: #450a0a; color: #fca5a5; }
+
+  .log-entries {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    align-items: center;
+    flex-grow: 1;
+    min-height: 22px;
+  }
+
+  .log-box {
+    font-family: monospace;
+    font-size: 10px;
+    padding: 2px 5px;
+    border-radius: 3px;
+    border: 1px solid;
+    font-weight: 600;
+  }
+
+  .log-box.committed {
+    background: #064e3b;
+    border-color: #059669;
+    color: #ecfdf5;
+  }
+
+  .log-box.uncommitted {
+    background: #451a03;
+    border-color: #d97706;
+    color: #fef3c7;
+    border-style: dashed;
+  }
+
+  .log-empty {
+    color: #475569;
+    font-style: italic;
+    font-size: 11px;
+  }
+
+  /* Activity Feed */
+  .event-feed {
+    height: 160px;
+    overflow-y: auto;
+    font-family: monospace;
+    font-size: 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: #080d14;
+    border: 1px solid #1e293b;
+    border-radius: 6px;
+    padding: 8px;
+  }
+
+  .event-item {
+    line-height: 1.4;
+    color: #cbd5e1;
+  }
+
+  .event-item .term-tag {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .event-item.commit { color: #34d399; }
+  .event-item.leader { color: #fde047; }
+  .event-item.warn { color: #f87171; }
+
+  /* Explanation / Teaching Box */
+  .explainer {
+    background: #131b2a;
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px;
+  }
+
+  .explainer-block h3 {
+    font-size: 13px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .explainer-block p {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.55;
+  }
+
+  .explainer-block code {
+    background: #080d14;
+    padding: 2px 4px;
+    border-radius: 3px;
+    color: var(--accent);
+    font-size: 11px;
+  }
+
+  footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    color: #64748b;
+    padding: 8px 0 16px;
+    border-top: 1px solid var(--card-border);
+  }
+
+  footer a { color: inherit; text-decoration: none; }
+</style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Raft Consensus Visualizer: How Distributed Systems Agree">
+<meta property="og:description" content="Kill 2 of 5 servers: still works. Kill 3: everything stops. An interactive simulator of Raft consensus.">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-28-raft-consensus-interactive/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-28-raft-consensus-interactive/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Raft Consensus Visualizer: How Distributed Systems Agree">
+<meta name="twitter:description" content="Kill 2 of 5 servers: still works. Kill 3: everything stops. An interactive simulator of Raft consensus.">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-28-raft-consensus-interactive/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+
+<div class="wrapper">
+  <header>
+    <div class="badge">Consensus Explainer</div>
+    <h1>How 5 Servers Agree When Nodes Die (Raft Protocol)</h1>
+    <p class="subtitle">A full live Raft cluster. Kill servers, split the network, and watch majority quorum keep data safe.</p>
+  </header>
+
+  <!-- Live Status Bar -->
+  <div class="status-banner">
+    <div class="metric-group">
+      <div class="metric">
+        <span class="metric-label">Current Term</span>
+        <span class="metric-value" id="current-term">1</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Leader</span>
+        <span class="metric-value ok" id="leader-display">Server 1</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Alive Servers</span>
+        <span class="metric-value" id="alive-count">5 / 5</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Quorum Needed</span>
+        <span class="metric-value">3 of 5 (Majority)</span>
+      </div>
+      <div class="metric">
+        <span class="metric-label">Commit Status</span>
+        <span class="metric-value ok" id="commit-status">Active</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Toolbar -->
+  <div class="toolbar">
+    <button class="btn-primary" id="btn-write" title="Append a new key-value write to the current leader">
+      <span>+ Client Write</span>
+    </button>
+    <button id="btn-split" title="Split cluster into isolated partitions: {S1, S2} and {S3, S4, S5}">
+      <span>Split Network (2 | 3)</span>
+    </button>
+    <button id="btn-kill-majority" title="Kill 3 nodes to prove writes immediately freeze">
+      <span>Kill 3 Servers</span>
+    </button>
+    <button id="btn-restart-all" title="Heal network partitions and restart all crashed servers">
+      <span>Revive &amp; Heal All</span>
+    </button>
+
+    <div class="slider-control">
+      <label for="speed-slider">Speed:</label>
+      <input type="range" id="speed-slider" min="0.4" max="2" step="0.2" value="1">
+      <span id="speed-label" style="min-width: 32px;">1.0x</span>
+    </div>
+  </div>
+
+  <!-- Simulation Grid -->
+  <div class="sim-grid">
+    <!-- Visual Ring -->
+    <div class="card">
+      <div class="card-title">
+        <span>Node Ring &amp; Flying Messages</span>
+        <span style="font-size: 11px; text-transform: none; color: #64748b;">Click any node to toggle Crash / Revive</span>
+      </div>
+      <div class="canvas-container">
+        <canvas id="raft-canvas" width="600" height="520"></canvas>
+        <div class="canvas-hint" id="canvas-hint">Click any node circle (S1–S5) to crash or recover it</div>
+      </div>
+    </div>
+
+    <!-- Server Logs & Feeds -->
+    <div style="display: flex; flex-direction: column; gap: 16px;">
+      <div class="card" style="flex: 1;">
+        <div class="card-title">
+          <span>Server Replicated Logs</span>
+          <span style="font-size: 11px; text-transform: none;">
+            <span style="color:#34d399;">■</span> Committed (3+ nodes) &nbsp;
+            <span style="color:#fbbf24;">□</span> Uncommitted
+          </span>
+        </div>
+        <div class="server-logs" id="server-logs-container">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Live Consensus Feed</span>
+          <button id="btn-clear-feed" style="padding: 2px 8px; font-size: 11px; background: transparent; border: 1px solid #334155;">Clear</button>
+        </div>
+        <div class="event-feed" id="event-feed">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Educational breakdown -->
+  <div class="explainer">
+    <div class="explainer-block">
+      <h3>1. The Golden Rule of Quorum</h3>
+      <p>
+        In a 5-server cluster, any operation requires a majority: <code>⌊5/2⌋ + 1 = 3</code> nodes.
+        If <strong>2 servers die</strong>, 3 remain alive: elections and writes still succeed.
+        If <strong>3 servers die</strong>, only 2 remain: writes immediately halt because 2 can never form a majority.
+      </p>
+    </div>
+    <div class="explainer-block">
+      <h3>2. Network Split (2 | 3) Brain-Split Protection</h3>
+      <p>
+        If a network cable cuts the cluster into {S1, S2} and {S3, S4, S5}, an old leader on the 2-side will try to replicate, but can <em>never</em> commit because it only contacts 2 servers. The 3-side elects a new leader with a higher term and safely continues.
+      </p>
+    </div>
+    <div class="explainer-block">
+      <h3>3. Real World Production</h3>
+      <p>
+        <strong>etcd</strong> (the brain of every Kubernetes cluster), <strong>Consul</strong>, and <strong>CockroachDB</strong> run this exact Raft protocol. When AWS or Azure loses an entire availability zone, Raft automatically elects a survivor without dropping data.
+      </p>
+    </div>
+  </div>
+
+  <footer>
+    <span>Day 4 · built daily</span>
+    <span>Self-contained Raft consensus state machine</span>
+  </footer>
+</div>
+
+<script>
+(function() {
+  // --- RAFT ENGINE CONSTANTS & STATE ---
+  const NUM_SERVERS = 5;
+  const ROLE_FOLLOWER = 'FOLLOWER';
+  const ROLE_CANDIDATE = 'CANDIDATE';
+  const ROLE_LEADER = 'LEADER';
+
+  // Base timers in ms (scaled by speedMultiplier)
+  const HEARTBEAT_INTERVAL_BASE = 1400;
+  const TIMEOUT_MIN_BASE = 2400;
+  const TIMEOUT_MAX_BASE = 4200;
+
+  let speedMultiplier = 1.0;
+  let networkPartition = false; // true: {0,1} isolated from {2,3,4}
+  let writeCounter = 1;
+
+  // DOM elements
+  const canvas = document.getElementById('raft-canvas');
+  const ctx = canvas.getContext('2d');
+  const termEl = document.getElementById('current-term');
+  const leaderEl = document.getElementById('leader-display');
+  const aliveEl = document.getElementById('alive-count');
+  const commitStatusEl = document.getElementById('commit-status');
+  const feedEl = document.getElementById('event-feed');
+  const logsContainer = document.getElementById('server-logs-container');
+  const btnWrite = document.getElementById('btn-write');
+  const btnSplit = document.getElementById('btn-split');
+  const btnKillMajority = document.getElementById('btn-kill-majority');
+  const btnRestartAll = document.getElementById('btn-restart-all');
+  const speedSlider = document.getElementById('speed-slider');
+  const speedLabel = document.getElementById('speed-label');
+  const btnClearFeed = document.getElementById('btn-clear-feed');
+
+  // Messages in transit on network
+  // { from, to, type: 'RequestVote'|'VoteResponse'|'AppendEntries'|'AppendResponse', data, progress: 0..1, duration }
+  let inFlight = [];
+
+  class Server {
+    constructor(id) {
+      this.id = id; // 0..4
+      this.name = `S${id + 1}`;
+      this.isAlive = true;
+      this.currentTerm = 1;
+      this.votedFor = null;
+      this.role = ROLE_FOLLOWER;
+      this.log = []; // [{term, val, id}]
+      this.commitIndex = -1;
+
+      // Volatile leader state
+      this.nextIndex = [];
+      this.matchIndex = [];
+      this.votesReceived = 0;
+
+      // Timers
+      this.heartbeatTimer = 0;
+      this.electionTimer = this.randomElectionTimeout();
+    }
+
+    randomElectionTimeout() {
+      // Randomized 150-300 scaled
+      return TIMEOUT_MIN_BASE + Math.random() * (TIMEOUT_MAX_BASE - TIMEOUT_MIN_BASE);
+    }
+
+    resetElectionTimer() {
+      this.electionTimer = this.randomElectionTimeout();
+    }
+  }
+
+  const servers = [];
+  for (let i = 0; i < NUM_SERVERS; i++) {
+    servers.push(new Server(i));
+  }
+
+  // Initial state: S1 starts as leader to be instantly informative
+  servers[0].role = ROLE_LEADER;
+  servers[0].votedFor = 0;
+  // Seed a pre-existing committed log entry
+  const initEntry = { term: 1, val: "SET a=10", uid: 1 };
+  servers.forEach(s => {
+    s.log.push({...initEntry});
+    s.commitIndex = 0;
+  });
+
+  // Connectivity helper: partition check
+  function canCommunicate(idA, idB) {
+    if (idA === idB) return true;
+    if (!servers[idA].isAlive || !servers[idB].isAlive) return false;
+    if (!networkPartition) return true;
+    // Partition: Group A {0, 1}, Group B {2, 3, 4}
+    const groupA = (idA === 0 || idA === 1);
+    const groupB = (idB === 0 || idB === 1);
+    return groupA === groupB;
+  }
+
+  function logEvent(text, type = '') {
+    const item = document.createElement('div');
+    item.className = 'event-item' + (type ? ' ' + type : '');
+    item.innerHTML = text;
+    feedEl.insertBefore(item, feedEl.firstChild);
+    // Keep max 60 entries
+    if (feedEl.children.length > 60) {
+      feedEl.removeChild(feedEl.lastChild);
+    }
+  }
+
+  // Message dispatcher
+  function sendMessage(from, to, type, data) {
+    if (!canCommunicate(from, to)) return; // Dropped by network or crashed node
+    inFlight.push({
+      from,
+      to,
+      type,
+      data,
+      progress: 0,
+      duration: 650 / speedMultiplier // animated flight time
+    });
+  }
+
+  // Raft RPC Handlers
+  function handleRequestVote(senderId, targetId, { term, candidateId, lastLogIndex, lastLogTerm }) {
+    const target = servers[targetId];
+    if (!target.isAlive) return;
+
+    if (term > target.currentTerm) {
+      target.currentTerm = term;
+      target.role = ROLE_FOLLOWER;
+      target.votedFor = null;
+    }
+
+    let voteGranted = false;
+    const myLastTerm = target.log.length > 0 ? target.log[target.log.length - 1].term : 0;
+    const myLastIndex = target.log.length - 1;
+
+    // Up-to-date log check
+    const logOk = (lastLogTerm > myLastTerm) || (lastLogTerm === myLastTerm && lastLogIndex >= myLastIndex);
+
+    if (term === target.currentTerm && (target.votedFor === null || target.votedFor === candidateId) && logOk) {
+      voteGranted = true;
+      target.votedFor = candidateId;
+      target.resetElectionTimer();
+      logEvent(`<span class="term-tag">[Term ${term}]</span> ${target.name} voted for ${servers[candidateId].name}`);
+    }
+
+    sendMessage(targetId, candidateId, 'VoteResponse', {
+      term: target.currentTerm,
+      voteGranted,
+      from: targetId
+    });
+  }
+
+  function handleVoteResponse(senderId, targetId, { term, voteGranted, from }) {
+    const target = servers[targetId];
+    if (!target.isAlive || target.role !== ROLE_CANDIDATE) return;
+
+    if (term > target.currentTerm) {
+      target.currentTerm = term;
+      target.role = ROLE_FOLLOWER;
+      target.votedFor = null;
+      return;
+    }
+
+    if (term === target.currentTerm && voteGranted) {
+      target.votesReceived++;
+      // Majority check
+      const majority = Math.floor(NUM_SERVERS / 2) + 1; // 3
+      if (target.votesReceived >= majority) {
+        target.role = ROLE_LEADER;
+        logEvent(`⭐ <span class="term-tag">[Term ${term}]</span> <strong>${target.name}</strong> won election with ${target.votesReceived} votes!`, 'leader');
+        // Initialize nextIndex & matchIndex
+        target.nextIndex = servers.map(() => target.log.length);
+        target.matchIndex = servers.map(() => -1);
+        target.matchIndex[target.id] = target.log.length - 1;
+        target.heartbeatTimer = 0; // send heartbeat immediately
+        sendAppendEntriesToAll(target);
+      }
+    }
+  }
+
+  function handleAppendEntries(senderId, targetId, { term, leaderId, prevLogIndex, prevLogTerm, entries, leaderCommit }) {
+    const target = servers[targetId];
+    if (!target.isAlive) return;
+
+    if (term > target.currentTerm) {
+      target.currentTerm = term;
+      target.role = ROLE_FOLLOWER;
+      target.votedFor = null;
+    }
+
+    let success = false;
+    if (term >= target.currentTerm) {
+      target.resetElectionTimer();
+      if (target.role !== ROLE_FOLLOWER) {
+        target.role = ROLE_FOLLOWER;
+      }
+      target.votedFor = leaderId;
+
+      // Check log consistency
+      if (prevLogIndex === -1 || (prevLogIndex < target.log.length && target.log[prevLogIndex].term === prevLogTerm)) {
+        success = true;
+        // Append entries
+        if (entries && entries.length > 0) {
+          // Truncate any conflicting entries
+          target.log = target.log.slice(0, prevLogIndex + 1);
+          entries.forEach(e => target.log.push({...e}));
+        }
+        // Advance commitIndex if leader has committed further
+        if (leaderCommit > target.commitIndex) {
+          const old = target.commitIndex;
+          target.commitIndex = Math.min(leaderCommit, target.log.length - 1);
+          if (target.commitIndex > old) {
+            // Updated
+          }
+        }
+      }
+    }
+
+    sendMessage(targetId, leaderId, 'AppendResponse', {
+      term: target.currentTerm,
+      success,
+      matchIndex: target.log.length - 1,
+      from: targetId
+    });
+  }
+
+  function handleAppendResponse(senderId, targetId, { term, success, matchIndex, from }) {
+    const target = servers[targetId];
+    if (!target.isAlive || target.role !== ROLE_LEADER) return;
+
+    if (term > target.currentTerm) {
+      target.currentTerm = term;
+      target.role = ROLE_FOLLOWER;
+      target.votedFor = null;
+      return;
+    }
+
+    if (term === target.currentTerm) {
+      if (success) {
+        target.matchIndex[from] = matchIndex;
+        target.nextIndex[from] = matchIndex + 1;
+
+        // Check if any uncommitted entry has reached a majority
+        checkMajorityCommit(target);
+      } else {
+        // Failed: decrement nextIndex and retry later
+        if (target.nextIndex[from] > 0) {
+          target.nextIndex[from]--;
+        }
+      }
+    }
+  }
+
+  function checkMajorityCommit(leader) {
+    const majority = Math.floor(NUM_SERVERS / 2) + 1;
+    for (let N = leader.log.length - 1; N > leader.commitIndex; N--) {
+      if (leader.log[N].term === leader.currentTerm) {
+        let count = 0;
+        for (let i = 0; i < NUM_SERVERS; i++) {
+          if (leader.matchIndex[i] >= N) count++;
+        }
+        if (count >= majority) {
+          leader.commitIndex = N;
+          const entry = leader.log[N];
+          logEvent(`✓ <span class="term-tag">[Term ${leader.currentTerm}]</span> Entry "${entry.val}" <strong>COMMITTED</strong> by majority (${count}/5)`, 'commit');
+          break;
+        }
+      }
+    }
+  }
+
+  function startElection(candidate) {
+    candidate.role = ROLE_CANDIDATE;
+    candidate.currentTerm++;
+    candidate.votedFor = candidate.id;
+    candidate.votesReceived = 1;
+    candidate.resetElectionTimer();
+
+    logEvent(`<span class="term-tag">[Term ${candidate.currentTerm}]</span> ${candidate.name} election timeout! Started election.`, 'leader');
+
+    const lastLogTerm = candidate.log.length > 0 ? candidate.log[candidate.log.length - 1].term : 0;
+    const lastLogIndex = candidate.log.length - 1;
+
+    servers.forEach(peer => {
+      if (peer.id !== candidate.id) {
+        sendMessage(candidate.id, peer.id, 'RequestVote', {
+          term: candidate.currentTerm,
+          candidateId: candidate.id,
+          lastLogIndex,
+          lastLogTerm
+        });
+      }
+    });
+  }
+
+  function sendAppendEntriesToAll(leader) {
+    servers.forEach(peer => {
+      if (peer.id !== leader.id) {
+        const prevIndex = (leader.nextIndex[peer.id] !== undefined ? leader.nextIndex[peer.id] : leader.log.length) - 1;
+        const prevTerm = prevIndex >= 0 && prevIndex < leader.log.length ? leader.log[prevIndex].term : 0;
+        const entries = leader.log.slice(prevIndex + 1);
+
+        sendMessage(leader.id, peer.id, 'AppendEntries', {
+          term: leader.currentTerm,
+          leaderId: leader.id,
+          prevLogIndex: prevIndex,
+          prevLogTerm: prevTerm,
+          entries,
+          leaderCommit: leader.commitIndex
+        });
+      }
+    });
+  }
+
+  // Main simulation tick
+  let lastTime = performance.now();
+
+  function tick(now) {
+    const dt = (now - lastTime) * speedMultiplier;
+    lastTime = now;
+
+    // Advance servers
+    servers.forEach(s => {
+      if (!s.isAlive) return;
+
+      if (s.role === ROLE_LEADER) {
+        s.heartbeatTimer += dt;
+        if (s.heartbeatTimer >= HEARTBEAT_INTERVAL_BASE) {
+          s.heartbeatTimer = 0;
+          sendAppendEntriesToAll(s);
+        }
+      } else {
+        // Follower or Candidate election timer
+        s.electionTimer -= dt;
+        if (s.electionTimer <= 0) {
+          startElection(s);
+        }
+      }
+    });
+
+    // Advance in-flight messages
+    for (let i = inFlight.length - 1; i >= 0; i--) {
+      const msg = inFlight[i];
+      // Check if dropped midway due to crash or partition
+      if (!canCommunicate(msg.from, msg.to)) {
+        inFlight.splice(i, 1);
+        continue;
+      }
+      msg.progress += dt / msg.duration;
+      if (msg.progress >= 1) {
+        // Message arrived!
+        deliverMessage(msg);
+        inFlight.splice(i, 1);
+      }
+    }
+
+    renderUI();
+    renderCanvas();
+    requestAnimationFrame(tick);
+  }
+
+  function deliverMessage(msg) {
+    switch (msg.type) {
+      case 'RequestVote':
+        handleRequestVote(msg.from, msg.to, msg.data);
+        break;
+      case 'VoteResponse':
+        handleVoteResponse(msg.from, msg.to, msg.data);
+        break;
+      case 'AppendEntries':
+        handleAppendEntries(msg.from, msg.to, msg.data);
+        break;
+      case 'AppendResponse':
+        handleAppendResponse(msg.from, msg.to, msg.data);
+        break;
+    }
+  }
+
+  // Client write action
+  function submitClientWrite() {
+    const currentLeader = servers.find(s => s.isAlive && s.role === ROLE_LEADER);
+    if (!currentLeader) {
+      logEvent(`❌ Write rejected: no cluster leader reachable right now!`, 'warn');
+      return;
+    }
+
+    // Check if leader has reached quorum in its reachable partition
+    const reachableCount = servers.filter(s => s.isAlive && canCommunicate(currentLeader.id, s.id)).length;
+    const val = `k${writeCounter++}="v"`;
+
+    const newEntry = {
+      term: currentLeader.currentTerm,
+      val: val,
+      uid: Date.now()
+    };
+    currentLeader.log.push(newEntry);
+    currentLeader.matchIndex[currentLeader.id] = currentLeader.log.length - 1;
+
+    if (reachableCount < 3) {
+      logEvent(`⚠️ Write "${val}" accepted by ${currentLeader.name}, but CANNOT commit (only ${reachableCount}/5 nodes reachable; need 3)`, 'warn');
+    } else {
+      logEvent(`📝 Client write "${val}" sent to Leader ${currentLeader.name}. Replicating...`);
+    }
+
+    // Trigger immediate replication
+    sendAppendEntriesToAll(currentLeader);
+  }
+
+  // --- RENDERING ---
+  function getNodePositions(width, height) {
+    const cx = width / 2;
+    const cy = height / 2;
+    const r = Math.min(width, height) * 0.36;
+    const positions = [];
+    for (let i = 0; i < NUM_SERVERS; i++) {
+      // Rotate so node 0 is top
+      const angle = (i * 2 * Math.PI / NUM_SERVERS) - Math.PI / 2;
+      positions.push({
+        x: cx + r * Math.cos(angle),
+        y: cy + r * Math.sin(angle),
+        radius: 34
+      });
+    }
+    return positions;
+  }
+
+  function renderCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    if (canvas.width !== Math.floor(rect.width) || canvas.height !== Math.floor(rect.height)) {
+      canvas.width = Math.floor(rect.width);
+      canvas.height = Math.floor(rect.height);
+    }
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const positions = getNodePositions(w, h);
+
+    // Draw network partition line if active
+    if (networkPartition) {
+      ctx.save();
+      ctx.strokeStyle = '#f43f5e';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([8, 6]);
+      // S1 & S2 on left-ish / top, S3, S4, S5 on right/bottom
+      // Line across between {0,1} and {2,3,4}
+      const p0 = positions[0];
+      const p1 = positions[1];
+      const p2 = positions[2];
+      const p4 = positions[4];
+
+      const cutX1 = (p1.x + p2.x) / 2 - 40;
+      const cutY1 = (p1.y + p2.y) / 2 - 100;
+      const cutX2 = (p0.x + p4.x) / 2 + 100;
+      const cutY2 = (p0.y + p4.y) / 2 + 160;
+
+      ctx.beginPath();
+      ctx.moveTo(cutX1, cutY1);
+      ctx.lineTo(cutX2, cutY2);
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#f43f5e';
+      ctx.font = '11px sans-serif';
+      ctx.fillText('NETWORK PARTITION (2 | 3)', cutX1 + 10, cutY1 + 15);
+      ctx.restore();
+    }
+
+    // Draw mesh connection lines
+    ctx.save();
+    ctx.lineWidth = 1;
+    for (let i = 0; i < NUM_SERVERS; i++) {
+      for (let j = i + 1; j < NUM_SERVERS; j++) {
+        const canTalk = canCommunicate(i, j);
+        ctx.beginPath();
+        ctx.moveTo(positions[i].x, positions[i].y);
+        ctx.lineTo(positions[j].x, positions[j].y);
+        if (!canTalk) {
+          ctx.strokeStyle = '#1e293b';
+          ctx.setLineDash([3, 4]);
+        } else {
+          ctx.strokeStyle = '#1e293b';
+          ctx.setLineDash([]);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // Draw flying messages
+    inFlight.forEach(msg => {
+      const pFrom = positions[msg.from];
+      const pTo = positions[msg.to];
+      const curX = pFrom.x + (pTo.x - pFrom.x) * msg.progress;
+      const curY = pFrom.y + (pTo.y - pFrom.y) * msg.progress;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(curX, curY, 6, 0, 2 * Math.PI);
+
+      if (msg.type === 'RequestVote') {
+        ctx.fillStyle = '#f59e0b';
+      } else if (msg.type === 'VoteResponse') {
+        ctx.fillStyle = msg.data.voteGranted ? '#10b981' : '#ef4444';
+      } else if (msg.type === 'AppendEntries') {
+        ctx.fillStyle = msg.data.entries && msg.data.entries.length > 0 ? '#38bdf8' : '#64748b';
+      } else {
+        ctx.fillStyle = msg.data.success ? '#10b981' : '#f43f5e';
+      }
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // Draw Nodes
+    positions.forEach((pos, idx) => {
+      const s = servers[idx];
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, pos.radius, 0, 2 * Math.PI);
+
+      let strokeCol = '#334155';
+      let fillCol = '#1e293b';
+
+      if (!s.isAlive) {
+        fillCol = '#2a1215';
+        strokeCol = '#ef4444';
+      } else if (s.role === ROLE_LEADER) {
+        fillCol = '#064e3b';
+        strokeCol = '#10b981';
+      } else if (s.role === ROLE_CANDIDATE) {
+        fillCol = '#451a03';
+        strokeCol = '#f59e0b';
+      } else {
+        fillCol = '#0f172a';
+        strokeCol = '#475569';
+      }
+
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      ctx.lineWidth = s.role === ROLE_LEADER ? 3.5 : 2;
+      ctx.strokeStyle = strokeCol;
+      ctx.stroke();
+
+      // Election timeout progress ring around followers
+      if (s.isAlive && s.role !== ROLE_LEADER) {
+        const total = TIMEOUT_MAX_BASE;
+        const remaining = Math.max(0, s.electionTimer);
+        const frac = 1 - (remaining / total);
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, pos.radius + 4, -Math.PI / 2, (-Math.PI / 2) + (2 * Math.PI * frac));
+        ctx.strokeStyle = s.role === ROLE_CANDIDATE ? '#f59e0b' : '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Text inside node
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(s.name, pos.x, pos.y - 7);
+
+      ctx.font = '10px -apple-system, sans-serif';
+      let statusText = s.role;
+      if (!s.isAlive) statusText = 'CRASHED';
+      ctx.fillStyle = !s.isAlive ? '#fca5a5' : (s.role === ROLE_LEADER ? '#6ee7b7' : '#94a3b8');
+      ctx.fillText(statusText, pos.x, pos.y + 10);
+
+      // Term badge below
+      ctx.font = '10px monospace';
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillText(`Term ${s.currentTerm}`, pos.x, pos.y + pos.radius + 15);
+
+      ctx.restore();
+    });
+  }
+
+  function renderUI() {
+    const aliveServers = servers.filter(s => s.isAlive);
+    const currentLeader = servers.find(s => s.isAlive && s.role === ROLE_LEADER);
+
+    // Max term seen across cluster
+    const maxTerm = Math.max(...servers.map(s => s.currentTerm));
+    termEl.textContent = maxTerm;
+
+    aliveEl.textContent = `${aliveServers.length} / ${NUM_SERVERS}`;
+    if (aliveServers.length >= 3) {
+      aliveEl.className = 'metric-value ok';
+    } else {
+      aliveEl.className = 'metric-value danger';
+    }
+
+    if (currentLeader) {
+      leaderEl.textContent = `${currentLeader.name}`;
+      leaderEl.className = 'metric-value ok';
+    } else {
+      leaderEl.textContent = 'None (Electing...)';
+      leaderEl.className = 'metric-value warn';
+    }
+
+    // Can commit? Only if leader exists and can reach >= 3 alive nodes
+    if (currentLeader) {
+      const reachable = servers.filter(s => s.isAlive && canCommunicate(currentLeader.id, s.id)).length;
+      if (reachable >= 3) {
+        commitStatusEl.textContent = `OK (${reachable}/5 reachable)`;
+        commitStatusEl.className = 'metric-value ok';
+      } else {
+        commitStatusEl.textContent = `STALLED (${reachable}/5 reachable, need 3)`;
+        commitStatusEl.className = 'metric-value danger';
+      }
+    } else {
+      commitStatusEl.textContent = 'No Leader';
+      commitStatusEl.className = 'metric-value warn';
+    }
+
+    // Render log boxes
+    logsContainer.innerHTML = '';
+    servers.forEach(s => {
+      const row = document.createElement('div');
+      row.className = 'server-log-row';
+
+      const pill = document.createElement('span');
+      let pillClass = 'pill-follower';
+      if (!s.isAlive) pillClass = 'pill-dead';
+      else if (s.role === ROLE_LEADER) pillClass = 'pill-leader';
+      else if (s.role === ROLE_CANDIDATE) pillClass = 'pill-candidate';
+      pill.className = `server-pill ${pillClass}`;
+      pill.textContent = `${s.name}: ${!s.isAlive ? 'DEAD' : s.role}`;
+      row.appendChild(pill);
+
+      const entriesWrap = document.createElement('div');
+      entriesWrap.className = 'log-entries';
+
+      if (s.log.length === 0) {
+        const empty = document.createElement('span');
+        empty.className = 'log-empty';
+        empty.textContent = '(empty log)';
+        entriesWrap.appendChild(empty);
+      } else {
+        s.log.forEach((entry, idx) => {
+          const box = document.createElement('div');
+          const isCommitted = idx <= s.commitIndex;
+          box.className = `log-box ${isCommitted ? 'committed' : 'uncommitted'}`;
+          box.title = `Index: ${idx}, Term: ${entry.term}, State: ${isCommitted ? 'Committed' : 'Uncommitted'}`;
+          box.textContent = `[T${entry.term}] ${entry.val}`;
+          entriesWrap.appendChild(box);
+        });
+      }
+
+      row.appendChild(entriesWrap);
+      logsContainer.appendChild(row);
+    });
+  }
+
+  // --- INTERACTION HANDLERS ---
+  function toggleServerAlive(id) {
+    const s = servers[id];
+    s.isAlive = !s.isAlive;
+    if (!s.isAlive) {
+      s.role = ROLE_FOLLOWER;
+      logEvent(`🔴 <strong>${s.name} crashed</strong>. Total alive: ${servers.filter(n => n.isAlive).length}/5`, 'warn');
+    } else {
+      s.resetElectionTimer();
+      logEvent(`🟢 <strong>${s.name} recovered</strong>.`);
+    }
+  }
+
+  // Canvas click to crash/recover node
+  canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const positions = getNodePositions(canvas.width, canvas.height);
+
+    positions.forEach((p, idx) => {
+      const dist = Math.hypot(p.x - x, p.y - y);
+      if (dist <= p.radius + 6) {
+        toggleServerAlive(idx);
+      }
+    });
+  });
+
+  btnWrite.addEventListener('click', submitClientWrite);
+
+  btnSplit.addEventListener('click', () => {
+    networkPartition = !networkPartition;
+    if (networkPartition) {
+      btnSplit.classList.add('btn-active');
+      btnSplit.innerHTML = '<span>Heal Split Network</span>';
+      logEvent(`⚡ <strong>Network partitioned</strong> into {S1, S2} and {S3, S4, S5}. Watch majority rule in action!`, 'warn');
+    } else {
+      btnSplit.classList.remove('btn-active');
+      btnSplit.innerHTML = '<span>Split Network (2 | 3)</span>';
+      logEvent(`🤝 Network healed. Partitions reconnected.`);
+    }
+  });
+
+  btnKillMajority.addEventListener('click', () => {
+    // Kill 3 servers (e.g. S3, S4, S5) to intentionally stall
+    [2, 3, 4].forEach(idx => {
+      servers[idx].isAlive = false;
+      servers[idx].role = ROLE_FOLLOWER;
+    });
+    logEvent(`💥 Killed 3 of 5 servers (S3, S4, S5). Only 2 left: cluster is frozen, zero writes can commit!`, 'warn');
+  });
+
+  btnRestartAll.addEventListener('click', () => {
+    networkPartition = false;
+    btnSplit.classList.remove('btn-active');
+    btnSplit.innerHTML = '<span>Split Network (2 | 3)</span>';
+    servers.forEach(s => {
+      s.isAlive = true;
+      s.resetElectionTimer();
+    });
+    logEvent(`🔄 All servers revived and network restored.`);
+  });
+
+  speedSlider.addEventListener('input', (e) => {
+    speedMultiplier = parseFloat(e.target.value);
+    speedLabel.textContent = `${speedMultiplier.toFixed(1)}x`;
+  });
+
+  btnClearFeed.addEventListener('click', () => {
+    feedEl.innerHTML = '';
+  });
+
+  // Seed initial log explanation
+  logEvent(`🚀 Cluster initialized with 5 nodes. Server 1 is Leader for Term 1.`);
+  logEvent(`💡 Try clicking <strong>Client Write</strong> or killing nodes to see consensus in action.`);
+
+  // Kick off loop
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
