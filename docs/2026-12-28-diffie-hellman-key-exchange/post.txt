@@ -1,0 +1,1 @@
+Alice and Bob just agreed on secret key 2 across an open wire with p=23 and g=5. Eve saw every message, but couldn't read the key. At 2048 bits, cracking it would take 10^30+ years.

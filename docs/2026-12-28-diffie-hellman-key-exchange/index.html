@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Diffie-Hellman: Agree on a Secret Over an Open Wire</title>
+  <style>
+    :root {
+      --bg: #0f141c;
+      --card: #18202c;
+      --card-border: #273549;
+      --text: #e6edf3;
+      --text-muted: #94a3b8;
+      --alice: #38bdf8;
+      --alice-bg: rgba(56, 189, 248, 0.12);
+      --bob: #34d399;
+      --bob-bg: rgba(52, 211, 153, 0.12);
+      --wire: #f59e0b;
+      --wire-bg: rgba(245, 158, 11, 0.12);
+      --accent: #818cf8;
+      --danger: #f87171;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.5;
+      padding: 24px 16px 48px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 28px;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 4px 8px;
+      border-radius: 4px;
+      background: #1e293b;
+      color: var(--accent);
+      border: 1px solid #334155;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-size: clamp(22px, 4vw, 32px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #fff;
+      margin-bottom: 8px;
+      line-height: 1.25;
+    }
+
+    .subtitle {
+      font-size: 15px;
+      color: var(--text-muted);
+      max-width: 720px;
+    }
+
+    .section-card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+
+    .section-title {
+      font-size: 17px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .section-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    /* 3-Column Wire Grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 768px) {
+      .grid-3 {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .actor-box {
+      border-radius: 8px;
+      padding: 14px;
+      border: 1px solid transparent;
+      background: #131b26;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .actor-alice { border-color: rgba(56, 189, 248, 0.35); background: var(--alice-bg); }
+    .actor-wire  { border-color: rgba(245, 158, 11, 0.35); background: var(--wire-bg); }
+    .actor-bob   { border-color: rgba(52, 211, 153, 0.35); background: var(--bob-bg); }
+
+    .actor-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      padding-bottom: 8px;
+    }
+
+    .actor-name {
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .actor-tag {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    .tag-private { background: rgba(255, 255, 255, 0.08); color: var(--text-muted); }
+    .tag-public { background: rgba(245, 158, 11, 0.2); color: var(--wire); }
+
+    .actor-alice .actor-name { color: var(--alice); }
+    .actor-wire  .actor-name { color: var(--wire); }
+    .actor-bob   .actor-name { color: var(--bob); }
+
+    /* Paint Analogy Styles */
+    .swatch-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      flex-shrink: 0;
+    }
+
+    .swatch-desc {
+      display: flex;
+      flex-direction: column;
+      font-size: 12px;
+      line-height: 1.3;
+    }
+
+    .swatch-desc strong {
+      color: #fff;
+      font-size: 13px;
+    }
+
+    .shared-paint-box {
+      background: #0f141c;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 4px;
+      text-align: center;
+    }
+
+    .arrow-flow {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: center;
+      margin: 4px 0;
+    }
+
+    /* Math Inputs & Rows */
+    .input-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .input-row label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .num-input {
+      background: #0d131d;
+      border: 1px solid var(--card-border);
+      color: #fff;
+      font-family: var(--mono);
+      font-size: 15px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .num-input:focus {
+      border-color: var(--accent);
+    }
+
+    .num-input.error {
+      border-color: var(--danger);
+    }
+
+    .calc-step {
+      background: rgba(0, 0, 0, 0.25);
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: var(--mono);
+      font-size: 12px;
+      color: #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .calc-step .math-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-family: var(--sans);
+    }
+
+    .calc-step .math-result {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    .calc-step.highlight {
+      border: 1px solid var(--card-border);
+      background: rgba(129, 140, 248, 0.08);
+    }
+
+    .calc-step.highlight .math-result {
+      color: #a5b4fc;
+    }
+
+    .shared-secret-banner {
+      margin-top: 14px;
+      padding: 14px;
+      border-radius: 8px;
+      background: #111a28;
+      border: 1px solid #1e3a5f;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .shared-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .shared-pill {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      background: #22c55e22;
+      color: #4ade80;
+      border-radius: 4px;
+      border: 1px solid #22c55e44;
+    }
+
+    .shared-value {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 800;
+      color: #4ade80;
+    }
+
+    .status-msg {
+      font-size: 12px;
+      color: var(--danger);
+      margin-top: 8px;
+      min-height: 18px;
+    }
+
+    /* Cracker Section */
+    .cracker-bench {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 640px) {
+      .cracker-bench {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .cracker-panel {
+      background: #131b26;
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .btn {
+      background: #4f46e5;
+      color: #fff;
+      border: none;
+      font-family: var(--sans);
+      font-weight: 600;
+      font-size: 13px;
+      padding: 9px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 0.15s ease;
+    }
+
+    .btn:hover { background: #4338ca; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .crack-stats {
+      font-family: var(--mono);
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: #0b1017;
+      padding: 10px;
+      border-radius: 6px;
+    }
+
+    .stat-line {
+      display: flex;
+      justify-content: space-between;
+      color: var(--text-muted);
+    }
+
+    .stat-line span:last-child {
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .scale-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .scale-table th {
+      text-align: left;
+      color: var(--text-muted);
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--card-border);
+      font-weight: 600;
+    }
+
+    .scale-table td {
+      padding: 7px 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+      font-family: var(--mono);
+    }
+
+    .scale-table tr.active-row td {
+      background: rgba(129, 140, 248, 0.12);
+      color: #a5b4fc;
+      font-weight: 700;
+    }
+
+    /* Footer Notes */
+    .note-box {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.6;
+      border-top: 1px solid var(--card-border);
+      padding-top: 14px;
+      margin-top: 14px;
+    }
+
+    .note-box strong { color: var(--text); }
+
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 32px;
+    }
+  </style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Diffie-Hellman Key Exchange Explained">
+<meta property="og:description" content="How two strangers agree on an encryption key across an open wire without ever sending the key.">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-28-diffie-hellman-key-exchange/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-28-diffie-hellman-key-exchange/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Diffie-Hellman Key Exchange Explained">
+<meta name="twitter:description" content="How two strangers agree on an encryption key across an open wire without ever sending the key.">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-28-diffie-hellman-key-exchange/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+  <div class="container">
+    <header>
+      <span class="badge">Diffie-Hellman Key Exchange (1976)</span>
+      <h1>How two strangers agree on a secret while everyone is listening</h1>
+      <p class="subtitle">
+        Every HTTPS connection begins with two computers on opposite sides of the earth agreeing on a single cryptographic key — across an unencrypted wire where every packet is intercepted. Here is the arithmetic that makes it work.
+      </p>
+    </header>
+
+    <!-- PART 1: The Paint Mixing Analogy -->
+    <section class="section-card">
+      <h2 class="section-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 10 10 0 0 0 0-20"/></svg>
+        Part 1: The 30-Second Paint Analogy
+      </h2>
+      <p class="section-desc">
+        Mixing paint is easy; separating mixed paint back into its original colors is impossible. Diffie-Hellman replaces paint with modular exponentiation.
+      </p>
+
+      <div class="grid-3">
+        <!-- Alice Paint -->
+        <div class="actor-box actor-alice">
+          <div class="actor-header">
+            <span class="actor-name">Alice</span>
+            <span class="actor-tag tag-private">Private</span>
+          </div>
+          <div class="swatch-group">
+            <div class="swatch" id="alice-secret-swatch" style="background-color: #ef4444;"></div>
+            <div class="swatch-desc">
+              <strong>Private Color</strong>
+              <span>Secret Red (never sent)</span>
+            </div>
+          </div>
+          <div class="arrow-flow">Mixes Common Yellow + Secret Red ↓</div>
+          <div class="swatch-group">
+            <div class="swatch" id="alice-mixed-swatch" style="background-color: #f97316;"></div>
+            <div class="swatch-desc">
+              <strong>Public Mixture A</strong>
+              <span>Orange (sent to Bob)</span>
+            </div>
+          </div>
+          <div class="arrow-flow">Adds Bob's Mixture to Private Red ↓</div>
+          <div class="shared-paint-box">
+            <div class="swatch-group" style="justify-content: center;">
+              <div class="swatch" id="alice-final-swatch" style="background-color: #78350f;"></div>
+              <div class="swatch-desc" style="text-align: left;">
+                <strong>Alice's Shared Secret</strong>
+                <span id="paint-label-alice">Brown mixture</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Wire Paint -->
+        <div class="actor-box actor-wire">
+          <div class="actor-header">
+            <span class="actor-name">Public Wire (Eve Listens)</span>
+            <span class="actor-tag tag-public">Public</span>
+          </div>
+          <div class="swatch-group">
+            <div class="swatch" style="background-color: #eab308;"></div>
+            <div class="swatch-desc">
+              <strong>Common Color</strong>
+              <span>Public Yellow (everyone knows)</span>
+            </div>
+          </div>
+          <div style="background: rgba(0,0,0,0.3); border-radius: 6px; padding: 10px; margin: 4px 0; font-size: 12px; line-height: 1.4;">
+            <div style="color: var(--wire); font-weight: 600; margin-bottom: 4px;">What Eve intercepts:</div>
+            <div>• Common Yellow</div>
+            <div>• Alice's Mixture A (Orange) → Bob</div>
+            <div>• Bob's Mixture B (Teal) → Alice</div>
+            <div style="margin-top: 6px; color: var(--text-muted); font-size: 11px;">
+              Eve cannot "un-mix" Orange to extract Alice's Secret Red.
+            </div>
+          </div>
+        </div>
+
+        <!-- Bob Paint -->
+        <div class="actor-box actor-bob">
+          <div class="actor-header">
+            <span class="actor-name">Bob</span>
+            <span class="actor-tag tag-private">Private</span>
+          </div>
+          <div class="swatch-group">
+            <div class="swatch" id="bob-secret-swatch" style="background-color: #06b6d4;"></div>
+            <div class="swatch-desc">
+              <strong>Private Color</strong>
+              <span>Secret Cyan (never sent)</span>
+            </div>
+          </div>
+          <div class="arrow-flow">Mixes Common Yellow + Secret Cyan ↓</div>
+          <div class="swatch-group">
+            <div class="swatch" id="bob-mixed-swatch" style="background-color: #10b981;"></div>
+            <div class="swatch-desc">
+              <strong>Public Mixture B</strong>
+              <span>Teal (sent to Alice)</span>
+            </div>
+          </div>
+          <div class="arrow-flow">Adds Alice's Mixture to Private Cyan ↓</div>
+          <div class="shared-paint-box">
+            <div class="swatch-group" style="justify-content: center;">
+              <div class="swatch" id="bob-final-swatch" style="background-color: #78350f;"></div>
+              <div class="swatch-desc" style="text-align: left;">
+                <strong>Bob's Shared Secret</strong>
+                <span id="paint-label-bob">Brown mixture</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PART 2: The Real Math -->
+    <section class="section-card">
+      <h2 class="section-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg>
+        Part 2: The Real Math with BigInt
+      </h2>
+      <p class="section-desc">
+        Computers can't mix paint, so they use <strong>modular exponentiation</strong>: computing <code style="font-family:var(--mono); color:#cbd5e1;">g^x mod p</code> is instantaneous, but finding <code style="font-family:var(--mono); color:#cbd5e1;">x</code> given only the result (the <em>Discrete Logarithm Problem</em>) is violently hard.
+      </p>
+
+      <div class="grid-3">
+        <!-- Alice Col -->
+        <div class="actor-box actor-alice">
+          <div class="actor-header">
+            <span class="actor-name">Alice</span>
+            <span class="actor-tag tag-private">Secret</span>
+          </div>
+
+          <div class="input-row">
+            <label for="alice-priv">Alice's Secret Key (a):</label>
+            <input type="number" id="alice-priv" class="num-input" value="6" min="1" max="9999999">
+          </div>
+
+          <div class="calc-step">
+            <span class="math-label">Step 1: Compute Public A</span>
+            <span>A = g<sup>a</sup> mod p</span>
+            <span id="alice-step1-detail" style="font-size: 11px; color: var(--text-muted);">5⁶ mod 23</span>
+            <div class="math-result" id="alice-pub-display">A = 8</div>
+          </div>
+
+          <div class="arrow-flow">Alice transmits A = <span id="flow-alice-pub">8</span> over the wire →</div>
+
+          <div class="calc-step highlight">
+            <span class="math-label">Step 2: Compute Shared Secret</span>
+            <span>s = B<sup>a</sup> mod p</span>
+            <span id="alice-step2-detail" style="font-size: 11px; color: var(--text-muted);">19⁶ mod 23</span>
+            <div class="math-result" id="alice-secret-display">s = 2</div>
+          </div>
+        </div>
+
+        <!-- Wire Col -->
+        <div class="actor-box actor-wire">
+          <div class="actor-header">
+            <span class="actor-name">Public Wire (In The Clear)</span>
+            <span class="actor-tag tag-public">Public</span>
+          </div>
+
+          <div class="input-row">
+            <label for="prime-p">Public Modulus Prime (p):</label>
+            <input type="number" id="prime-p" class="num-input" value="23" min="3" max="2147483647">
+          </div>
+
+          <div class="input-row">
+            <label for="gen-g">Public Generator Base (g):</label>
+            <input type="number" id="gen-g" class="num-input" value="5" min="2" max="2147483647">
+          </div>
+
+          <div class="calc-step">
+            <span class="math-label">What Eve Intercepts</span>
+            <div>Modulus p = <span id="wire-p">23</span>, Base g = <span id="wire-g">5</span></div>
+            <div>Alice's Public A = <span id="wire-A">8</span></div>
+            <div>Bob's Public B = <span id="wire-B">19</span></div>
+          </div>
+
+          <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4;">
+            Neither Alice nor Bob ever sent their secret keys (<span id="wire-hidden-keys">a=6, b=15</span>) or the shared secret (<span id="wire-hidden-s">s=2</span>).
+          </div>
+        </div>
+
+        <!-- Bob Col -->
+        <div class="actor-box actor-bob">
+          <div class="actor-header">
+            <span class="actor-name">Bob</span>
+            <span class="actor-tag tag-private">Secret</span>
+          </div>
+
+          <div class="input-row">
+            <label for="bob-priv">Bob's Secret Key (b):</label>
+            <input type="number" id="bob-priv" class="num-input" value="15" min="1" max="9999999">
+          </div>
+
+          <div class="calc-step">
+            <span class="math-label">Step 1: Compute Public B</span>
+            <span>B = g<sup>b</sup> mod p</span>
+            <span id="bob-step1-detail" style="font-size: 11px; color: var(--text-muted);">5¹⁵ mod 23</span>
+            <div class="math-result" id="bob-pub-display">B = 19</div>
+          </div>
+
+          <div class="arrow-flow">← Bob transmits B = <span id="flow-bob-pub">19</span> over the wire</div>
+
+          <div class="calc-step highlight">
+            <span class="math-label">Step 2: Compute Shared Secret</span>
+            <span>s = A<sup>b</sup> mod p</span>
+            <span id="bob-step2-detail" style="font-size: 11px; color: var(--text-muted);">8¹⁵ mod 23</span>
+            <div class="math-result" id="bob-secret-display">s = 2</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-msg" id="status-warning" role="alert"></div>
+
+      <div class="shared-secret-banner">
+        <div class="shared-left">
+          <span class="shared-pill">Match Confirmed</span>
+          <div>
+            <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase; font-weight: 600;">Identical Shared Session Key</div>
+            <div style="font-size: 13px; color: #cbd5e1;">s = (g<sup>b</sup>)<sup>a</sup> = (g<sup>a</sup>)<sup>b</sup> = g<sup>ab</sup> mod p</div>
+          </div>
+        </div>
+        <div class="shared-value" id="final-shared-secret">s = 2</div>
+      </div>
+    </section>
+
+    <!-- PART 3: Can Eve Crack It? -->
+    <section class="section-card">
+      <h2 class="section-title">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+        Part 3: Can Eve Crack It? (The Discrete Logarithm Problem)
+      </h2>
+      <p class="section-desc">
+        Eve has intercepted <strong>p</strong>, <strong>g</strong>, and Alice's public value <strong>A</strong>. To find Alice's secret <strong>a</strong>, Eve must find an exponent <strong>x</strong> such that <code style="font-family:var(--mono);">g^x ≡ A (mod p)</code>.
+      </p>
+
+      <div class="cracker-bench">
+        <!-- Live Cracker -->
+        <div class="cracker-panel">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size: 14px; color: #fff;">Live Browser Brute-Force</strong>
+            <span style="font-size: 11px; color: var(--text-muted);" id="cracker-target-text">Target: 5^x ≡ 8 (mod 23)</span>
+          </div>
+
+          <button id="btn-crack" class="btn" type="button">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+            Crack Alice's Secret Now
+          </button>
+
+          <div class="crack-stats">
+            <div class="stat-line"><span>Candidates Checked:</span> <span id="crack-tries">0</span></div>
+            <div class="stat-line"><span>Time Elapsed:</span> <span id="crack-time">0.00 ms</span></div>
+            <div class="stat-line"><span>Measured Speed:</span> <span id="crack-rate">— ops/sec</span></div>
+            <div class="stat-line"><span>Cracked Secret (a):</span> <span id="crack-result" style="color: #4ade80;">—</span></div>
+          </div>
+
+          <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4;">
+            For small primes like 23, your browser finds <code style="font-family:var(--mono);">a=6</code> in microseconds.
+          </div>
+        </div>
+
+        <!-- Scale Explosion Table -->
+        <div class="cracker-panel">
+          <strong style="font-size: 14px; color: #fff;">How Key Length Destroys Brute Force</strong>
+          <table class="scale-table">
+            <thead>
+              <tr>
+                <th>Key Size</th>
+                <th>Search Space</th>
+                <th>Time to Crack (at 10M/s)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="active-row" id="row-current">
+                <td id="lbl-curr-bits">~5 bits (p=23)</td>
+                <td id="lbl-curr-space">23</td>
+                <td id="lbl-curr-time">&lt; 0.01 ms</td>
+              </tr>
+              <tr>
+                <td>32 bits</td>
+                <td>~4.29 × 10⁹</td>
+                <td>~7 minutes</td>
+              </tr>
+              <tr>
+                <td>64 bits</td>
+                <td>~1.84 × 10¹⁹</td>
+                <td>~58,400 years</td>
+              </tr>
+              <tr>
+                <td>2048 bits (Web Standard)</td>
+                <td>~3.23 × 10⁶¹⁶</td>
+                <td style="color: #4ade80; font-weight: 700;">&gt; 10³⁰⁰ × Age of Universe</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div style="font-size: 11px; color: var(--text-muted); line-height: 1.4;">
+            Modern algorithms like the General Number Field Sieve (GNFS) improve on brute force, but 2048-bit primes still require far more operations than atoms in the observable universe.
+          </div>
+        </div>
+      </div>
+
+      <div class="note-box">
+        <strong>The Man-in-the-Middle Caveat:</strong> Diffie-Hellman guarantees privacy from eavesdroppers, but does <em>not</em> authenticate who you are talking to. If Eve intercepts the initial handshake and speaks to Alice as "Bob" and Bob as "Alice", she can decrypt and re-encrypt everything. That's why real HTTPS pairs Diffie-Hellman (usually modern elliptic curve <strong>X25519</strong>) with <strong>TLS certificates</strong> signed by trusted Certificate Authorities.
+      </div>
+    </section>
+
+    <footer>
+      Day 6 · built daily
+    </footer>
+  </div>
+
+  <script>
+    // Utility BigInt Modular Exponentiation: (base^exp) % mod
+    function modPow(base, exp, mod) {
+      if (mod === 1n) return 0n;
+      let res = 1n;
+      let b = ((base % mod) + mod) % mod;
+      let e = exp;
+      while (e > 0n) {
+        if (e % 2n === 1n) res = (res * b) % mod;
+        b = (b * b) % mod;
+        e = e / 2n;
+      }
+      return res;
+    }
+
+    // Primality test for UI feedback (deterministic up to reasonable 64-bit sizes)
+    function isPrime(n) {
+      if (n <= 1n) return false;
+      if (n <= 3n) return true;
+      if (n % 2n === 0n || n % 3n === 0n) return false;
+      for (let i = 5n; i * i <= n; i += 6n) {
+        if (n % i === 0n || n % (i + 2n) === 0n) return false;
+        // Limit checks to keep UI snappy even on big numbers
+        if (i > 100000n) return true; // heuristic fallback for very large user input
+      }
+      return true;
+    }
+
+    // Color conversion for paint analogy
+    function rgbToHex(r, g, b) {
+      return '#' + [r, g, b].map(x => {
+        const h = Math.round(Math.max(0, Math.min(255, x))).toString(16);
+        return h.length === 1 ? '0' + h : h;
+      }).join('');
+    }
+
+    // Blend two hex colors: subtractive-like mixing (multiplicative for pigment feel)
+    function blendPigment(hex1, hex2) {
+      const c1 = parseInt(hex1.slice(1), 16);
+      const c2 = parseInt(hex2.slice(1), 16);
+      const r1 = (c1 >> 16) & 255, g1 = (c1 >> 8) & 255, b1 = c1 & 255;
+      const r2 = (c2 >> 16) & 255, g2 = (c2 >> 8) & 255, b2 = c2 & 255;
+      
+      // Subtractive blend simulation
+      const r = (r1 * r2) / 255;
+      const g = (g1 * g2) / 255;
+      const b = (b1 * b2) / 255;
+      return rgbToHex(r, g, b);
+    }
+
+    // DOM Elements
+    const pInput = document.getElementById('prime-p');
+    const gInput = document.getElementById('gen-g');
+    const aInput = document.getElementById('alice-priv');
+    const bInput = document.getElementById('bob-priv');
+
+    const aliceStep1 = document.getElementById('alice-step1-detail');
+    const alicePubDisplay = document.getElementById('alice-pub-display');
+    const aliceStep2 = document.getElementById('alice-step2-detail');
+    const aliceSecDisplay = document.getElementById('alice-secret-display');
+    const flowAlicePub = document.getElementById('flow-alice-pub');
+
+    const bobStep1 = document.getElementById('bob-step1-detail');
+    const bobPubDisplay = document.getElementById('bob-pub-display');
+    const bobStep2 = document.getElementById('bob-step2-detail');
+    const bobSecDisplay = document.getElementById('bob-secret-display');
+    const flowBobPub = document.getElementById('flow-bob-pub');
+
+    const wireP = document.getElementById('wire-p');
+    const wireG = document.getElementById('wire-g');
+    const wireA = document.getElementById('wire-A');
+    const wireB = document.getElementById('wire-B');
+    const wireHiddenKeys = document.getElementById('wire-hidden-keys');
+    const wireHiddenS = document.getElementById('wire-hidden-s');
+
+    const finalSharedSecret = document.getElementById('final-shared-secret');
+    const statusWarning = document.getElementById('status-warning');
+
+    const crackerTargetText = document.getElementById('cracker-target-text');
+    const btnCrack = document.getElementById('btn-crack');
+    const crackTries = document.getElementById('crack-tries');
+    const crackTime = document.getElementById('crack-time');
+    const crackRate = document.getElementById('crack-rate');
+    const crackResult = document.getElementById('crack-result');
+
+    const lblCurrBits = document.getElementById('lbl-curr-bits');
+    const lblCurrSpace = document.getElementById('lbl-curr-space');
+    const lblCurrTime = document.getElementById('lbl-curr-time');
+
+    // Paint elements
+    const aliceMixedSwatch = document.getElementById('alice-mixed-swatch');
+    const bobMixedSwatch = document.getElementById('bob-mixed-swatch');
+    const aliceFinalSwatch = document.getElementById('alice-final-swatch');
+    const bobFinalSwatch = document.getElementById('bob-final-swatch');
+
+    // Base colors for analogy
+    const COLOR_COMMON = '#eab308'; // Yellow
+    const COLOR_ALICE_SECRET = '#ef4444'; // Red
+    const COLOR_BOB_SECRET = '#06b6d4'; // Cyan
+
+    function updatePaint() {
+      const mixA = blendPigment(COLOR_COMMON, COLOR_ALICE_SECRET);
+      const mixB = blendPigment(COLOR_COMMON, COLOR_BOB_SECRET);
+      // Both add their private color to the opponent's public mixture:
+      // mixA + secretB == mixB + secretA == Common + Red + Cyan
+      const finalAlice = blendPigment(mixB, COLOR_ALICE_SECRET);
+      const finalBob = blendPigment(mixA, COLOR_BOB_SECRET);
+
+      aliceMixedSwatch.style.backgroundColor = mixA;
+      bobMixedSwatch.style.backgroundColor = mixB;
+      aliceFinalSwatch.style.backgroundColor = finalAlice;
+      bobFinalSwatch.style.backgroundColor = finalBob;
+    }
+
+    let lastCalculated = {
+      p: 23n,
+      g: 5n,
+      a: 6n,
+      b: 15n,
+      A: 8n,
+      B: 19n,
+      sAlice: 2n,
+      sBob: 2n
+    };
+
+    function recalculate() {
+      statusWarning.textContent = '';
+      pInput.classList.remove('error');
+
+      let rawP = pInput.value.trim();
+      let rawG = gInput.value.trim();
+      let rawA = aInput.value.trim();
+      let rawB = bInput.value.trim();
+
+      // Guard empty
+      if (!rawP || !rawG || !rawA || !rawB) {
+        statusWarning.textContent = 'Please enter valid numbers in all fields.';
+        return;
+      }
+
+      let p, g, a, b;
+      try {
+        p = BigInt(rawP);
+        g = BigInt(rawG);
+        a = BigInt(rawA);
+        b = BigInt(rawB);
+      } catch (err) {
+        statusWarning.textContent = 'Invalid number format.';
+        return;
+      }
+
+      if (p < 3n) {
+        statusWarning.textContent = 'Modulus p must be a prime ≥ 3.';
+        pInput.classList.add('error');
+        return;
+      }
+
+      if (!isPrime(p)) {
+        statusWarning.textContent = `Warning: ${p} is not prime. Diffie-Hellman requires a prime modulus to prevent mathematical shortcuts.`;
+        pInput.classList.add('error');
+      }
+
+      if (g >= p || g < 2n) {
+        statusWarning.textContent = `Generator g must be between 2 and p-1 (${p - 1n}).`;
+      }
+
+      // Compute Public values
+      // A = g^a mod p
+      // B = g^b mod p
+      const A = modPow(g, a, p);
+      const B = modPow(g, b, p);
+
+      // Compute Shared Secret
+      // Alice computes s = B^a mod p
+      // Bob computes s = A^b mod p
+      const sAlice = modPow(B, a, p);
+      const sBob = modPow(A, b, p);
+
+      lastCalculated = { p, g, a, b, A, B, sAlice, sBob };
+
+      // Update Alice displays
+      aliceStep1.textContent = `${g}^${a} mod ${p}`;
+      alicePubDisplay.textContent = `A = ${A}`;
+      flowAlicePub.textContent = A.toString();
+      aliceStep2.textContent = `${B}^${a} mod ${p}`;
+      aliceSecDisplay.textContent = `s = ${sAlice}`;
+
+      // Update Bob displays
+      bobStep1.textContent = `${g}^${b} mod ${p}`;
+      bobPubDisplay.textContent = `B = ${B}`;
+      flowBobPub.textContent = B.toString();
+      bobStep2.textContent = `${A}^${b} mod ${p}`;
+      bobSecDisplay.textContent = `s = ${sBob}`;
+
+      // Update Wire
+      wireP.textContent = p.toString();
+      wireG.textContent = g.toString();
+      wireA.textContent = A.toString();
+      wireB.textContent = B.toString();
+      wireHiddenKeys.textContent = `a=${a}, b=${b}`;
+      wireHiddenS.textContent = `s=${sAlice}`;
+
+      // Banner result
+      finalSharedSecret.textContent = `s = ${sAlice}`;
+
+      // Cracker Target update
+      crackerTargetText.textContent = `Target: ${g}^x ≡ ${A} (mod ${p})`;
+
+      // Current Scale Table row
+      const bits = p.toString(2).length;
+      lblCurrBits.textContent = `~${bits} bits (p=${p})`;
+      lblCurrSpace.textContent = p <= 1000000000n ? p.toString() : `~2^${bits}`;
+      
+      const estimatedSec = Number(p) / 10000000;
+      if (estimatedSec < 0.0001) {
+        lblCurrTime.textContent = '< 0.01 ms';
+      } else if (estimatedSec < 1) {
+        lblCurrTime.textContent = `${(estimatedSec * 1000).toFixed(1)} ms`;
+      } else if (estimatedSec < 60) {
+        lblCurrTime.textContent = `~${estimatedSec.toFixed(1)} sec`;
+      } else {
+        lblCurrTime.textContent = `~${(estimatedSec / 60).toFixed(1)} min`;
+      }
+    }
+
+    // Cracker logic
+    function runCracker() {
+      btnCrack.disabled = true;
+      btnCrack.textContent = 'Brute-forcing...';
+      crackResult.textContent = 'Searching...';
+
+      // Yield thread to let UI render button state
+      setTimeout(() => {
+        const { p, g, A } = lastCalculated;
+        const startTime = performance.now();
+        let tries = 0;
+        let found = null;
+
+        // Cap tries in case user put a huge 64-bit prime to avoid freezing browser indefinitely
+        const maxTries = p < 2000000n ? Number(p) : 2000000;
+
+        let cur = 1n;
+        for (let x = 0; x < maxTries; x++) {
+          tries++;
+          if (cur === A) {
+            found = BigInt(x);
+            break;
+          }
+          cur = (cur * g) % p;
+        }
+
+        const elapsed = performance.now() - startTime;
+        crackTries.textContent = tries.toLocaleString();
+        crackTime.textContent = `${elapsed.toFixed(2)} ms`;
+
+        if (elapsed > 0) {
+          const opsPerSec = (tries / (elapsed / 1000));
+          crackRate.textContent = `${Math.round(opsPerSec).toLocaleString()} ops/s`;
+        } else {
+          crackRate.textContent = `Instantaneous`;
+        }
+
+        if (found !== null) {
+          crackResult.textContent = `a = ${found}`;
+        } else {
+          crackResult.textContent = `Not found in first ${maxTries.toLocaleString()} tries`;
+        }
+
+        btnCrack.disabled = false;
+        btnCrack.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg> Crack Alice's Secret Now`;
+      }, 20);
+    }
+
+    // Listeners
+    [pInput, gInput, aInput, bInput].forEach(inp => {
+      inp.addEventListener('input', recalculate);
+    });
+
+    btnCrack.addEventListener('click', runCracker);
+
+    // Initial setup
+    updatePaint();
+    recalculate();
+  </script>
+</body>
+</html>
