@@ -1,0 +1,1 @@
+Adding a 5th server to a 4-node cache: naive hash(key)%N evicts 80.0% of all keys, triggering a stampede. A consistent hash ring moves only 19.9% (just 1/N). See the ring in action and how virtual nodes balance load

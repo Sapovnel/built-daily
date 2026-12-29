@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Consistent Hashing: Why Adding a Server Doesn't Break the Cache</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card-bg: #121824;
+      --card-border: #1e293b;
+      --card-border-subtle: #172033;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent: #38bdf8;
+      --accent-dim: rgba(56, 189, 248, 0.12);
+      --danger: #f43f5e;
+      --danger-dim: rgba(244, 63, 94, 0.12);
+      --success: #10b981;
+      --success-dim: rgba(16, 185, 129, 0.12);
+      --warning: #f59e0b;
+      --radius: 10px;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font);
+      line-height: 1.5;
+      padding: 24px 16px 48px;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 24px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-dim);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 3px 8px;
+      border-radius: 4px;
+      margin-bottom: 8px;
+    }
+    h1 {
+      font-size: clamp(22px, 3.5vw, 32px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      margin-bottom: 8px;
+      color: #fff;
+    }
+    .subtitle {
+      font-size: 15px;
+      color: var(--text-muted);
+      max-width: 720px;
+    }
+
+    /* Comparison Hero Card */
+    .hero-stat {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 640px) {
+      .hero-stat { grid-template-columns: 1fr; }
+    }
+    .stat-box {
+      border-radius: 8px;
+      padding: 16px;
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--card-border-subtle);
+    }
+    .stat-box.bad {
+      border-color: rgba(244, 63, 94, 0.3);
+      background: linear-gradient(180deg, var(--danger-dim) 0%, rgba(15, 23, 42, 0.5) 100%);
+    }
+    .stat-box.good {
+      border-color: rgba(16, 185, 129, 0.3);
+      background: linear-gradient(180deg, var(--success-dim) 0%, rgba(15, 23, 42, 0.5) 100%);
+    }
+    .stat-label {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+    .stat-num {
+      font-family: var(--mono);
+      font-size: clamp(28px, 4vw, 38px);
+      font-weight: 800;
+      line-height: 1.1;
+      margin-bottom: 6px;
+    }
+    .stat-box.bad .stat-num { color: #fda4af; }
+    .stat-box.good .stat-num { color: #6ee7b7; }
+    .stat-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .stat-desc strong { color: var(--text); }
+
+    /* Controls Bar */
+    .controls-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .control-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .btn-row {
+      display: inline-flex;
+      background: #0f172a;
+      border: 1px solid var(--card-border);
+      border-radius: 6px;
+      padding: 3px;
+      gap: 4px;
+    }
+    button.btn {
+      background: transparent;
+      border: 0;
+      color: var(--text-muted);
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button.btn:hover {
+      color: #fff;
+      background: rgba(255, 255, 255, 0.05);
+    }
+    button.btn.active {
+      color: #0b0f17;
+      background: var(--accent);
+    }
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    input[type=range] {
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+    .badge-val {
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--accent);
+      font-weight: 700;
+      min-width: 28px;
+    }
+
+    /* Grid Sections */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 820px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-header {
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid var(--card-border-subtle);
+      padding-bottom: 10px;
+    }
+    .panel-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .panel-tag {
+      font-size: 11px;
+      font-family: var(--mono);
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-muted);
+    }
+
+    /* Canvas Ring */
+    .ring-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      max-width: 380px;
+      margin: 0 auto 14px;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .ring-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+      justify-content: center;
+      margin-top: 4px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+
+    /* Distribution bars */
+    .bars-container {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 75px 1fr 65px;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+    }
+    .bar-name {
+      font-family: var(--mono);
+      color: var(--text);
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .bar-track {
+      height: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .bar-fill {
+      height: 100%;
+      transition: width 0.3s ease, background-color 0.3s ease;
+      border-radius: 3px;
+    }
+    .bar-val {
+      font-family: var(--mono);
+      text-align: right;
+      color: var(--text-muted);
+    }
+
+    /* Sample Key Jumping visualizer */
+    .keys-sample-box {
+      margin-top: 12px;
+      padding: 12px;
+      background: rgba(15, 23, 42, 0.5);
+      border-radius: 6px;
+      border: 1px solid var(--card-border-subtle);
+    }
+    .keys-sample-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+    .sample-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .sample-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border-radius: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .sample-pill.moved {
+      background: rgba(244, 63, 94, 0.1);
+      border-color: rgba(244, 63, 94, 0.35);
+      color: #fda4af;
+    }
+    .sample-pill.stayed {
+      background: rgba(16, 185, 129, 0.08);
+      border-color: rgba(16, 185, 129, 0.3);
+      color: #6ee7b7;
+    }
+
+    /* Virtual nodes section */
+    .vnodes-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    .metrics-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-top: 14px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 640px) {
+      .metrics-strip { grid-template-columns: 1fr; }
+    }
+    .metric-cell {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--card-border-subtle);
+      border-radius: 6px;
+      padding: 10px 14px;
+    }
+    .metric-cell .cell-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .metric-cell .cell-val {
+      font-family: var(--mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text);
+      margin-top: 2px;
+    }
+
+    /* Explanation & Assumptions */
+    .info-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    .info-card h3 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 8px;
+      color: #fff;
+    }
+    .info-card p {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+    .info-card ul {
+      margin-left: 20px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .info-card li { margin-bottom: 6px; }
+
+    /* Sources section */
+    .sources {
+      border-top: 1px solid var(--card-border);
+      padding-top: 20px;
+      margin-top: 28px;
+    }
+    .sources h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      margin-bottom: 12px;
+    }
+    .source-item {
+      margin-bottom: 12px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+    .source-item a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      font-weight: 600;
+    }
+    .source-item a:hover {
+      color: #7dd3fc;
+    }
+
+    footer {
+      margin-top: 32px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+  </style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Consistent Hashing: Why Adding a Server Doesn't Break the Cache">
+<meta property="og:description" content="How DynamoDB, Cassandra, and CDNs add servers without wiping their caches.">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-29-consistent-hashing-explained/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-29-consistent-hashing-explained/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Consistent Hashing: Why Adding a Server Doesn't Break the Cache">
+<meta name="twitter:description" content="How DynamoDB, Cassandra, and CDNs add servers without wiping their caches.">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-29-consistent-hashing-explained/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="badge">Distributed Systems · Interactive Lesson</div>
+    <h1>Consistent Hashing: Why Adding a Server Doesn't Break the Cache</h1>
+    <p class="subtitle">
+      When a cache cluster scales, naive modulo routing forces almost every key to move—evicting your hot data. Consistent hashing confines remapping to a single slice.
+    </p>
+  </header>
+
+  <!-- Big Hero Comparison -->
+  <div class="hero-stat">
+    <div class="stat-box bad">
+      <div class="stat-label">Naive Modulo (hash % N)</div>
+      <div class="stat-num" id="hero-naive-pct">80.0%</div>
+      <div class="stat-desc">
+        <strong id="hero-naive-keys">8,004</strong> of 10,000 keys forced to rehash and move to another server when going from <span class="n-before-text">4</span> to <span class="n-after-text">5</span> servers. <strong>Cache stampede!</strong>
+      </div>
+    </div>
+    <div class="stat-box good">
+      <div class="stat-label">Consistent Hash Ring</div>
+      <div class="stat-num" id="hero-ring-pct">19.9%</div>
+      <div class="stat-desc">
+        Only <strong id="hero-ring-keys">1,993</strong> of 10,000 keys move (<span id="hero-ring-theory">~20%</span> = ~1/N). The remaining <span id="hero-ring-safe">80.1%</span> stay cached on their exact same servers.
+      </div>
+    </div>
+  </div>
+
+  <!-- Interactive Controls -->
+  <div class="controls-card">
+    <div class="control-group">
+      <label class="control-label" for="server-count-select">Cluster size change:</label>
+      <div class="btn-row" id="transition-buttons" role="group" aria-label="Transition selection">
+        <button class="btn" type="button" data-from="3" data-to="4">3 → 4</button>
+        <button class="btn active" type="button" data-from="4" data-to="5">4 → 5</button>
+        <button class="btn" type="button" data-from="5" data-to="6">5 → 6</button>
+        <button class="btn" type="button" data-from="7" data-to="8">7 → 8</button>
+        <button class="btn" type="button" data-from="9" data-to="10">9 → 10</button>
+      </div>
+    </div>
+    <div class="control-group">
+      <label class="control-label" for="vnode-slider">Virtual nodes per server:</label>
+      <div class="slider-wrap">
+        <input type="range" id="vnode-slider" min="1" max="150" step="1" value="50">
+        <span class="badge-val" id="vnode-display">50</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Side-by-side comparison panels -->
+  <div class="grid-2">
+    <!-- Naive Panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">1. Naive Modulo Hashing</div>
+        <span class="panel-tag">server = hash(key) mod N</span>
+      </div>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom: 12px;">
+        Because every key is mapped by <code style="color:var(--accent); font-family:var(--mono);">hash(key) % N</code>, changing <em>N</em> completely alters the arithmetic remainder for nearly all keys:
+        <strong>theory predicts (N)/(N+1) keys move</strong> (e.g. 4/5 = 80%).
+      </p>
+
+      <div class="keys-sample-box">
+        <div class="keys-sample-title">Live Sample: First 8 Keys After Adding Server</div>
+        <div class="sample-grid" id="naive-sample-grid"></div>
+      </div>
+
+      <div style="margin-top:16px;">
+        <div style="font-size:12px; font-weight:600; color:var(--text-dim); text-transform:uppercase; margin-bottom:8px;">
+          Load Per Server (After Add)
+        </div>
+        <div class="bars-container" id="naive-bars"></div>
+      </div>
+    </div>
+
+    <!-- Ring Panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">2. Consistent Hash Ring</div>
+        <span class="panel-tag">clockwise walk on circle</span>
+      </div>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom: 10px;">
+        Servers and keys hash to points on a 360° circle. A key is stored on the <em>first server clockwise</em> from it. Adding a server takes keys <strong>only from its immediate clockwise neighbor</strong>.
+      </p>
+
+      <div class="ring-wrap">
+        <canvas id="ring-canvas" width="600" height="600" aria-label="Consistent Hash Ring visualization"></canvas>
+      </div>
+
+      <div class="ring-legend" id="ring-legend"></div>
+
+      <div style="margin-top:14px;">
+        <div style="font-size:12px; font-weight:600; color:var(--text-dim); text-transform:uppercase; margin-bottom:8px;">
+          Load Per Server (After Add)
+        </div>
+        <div class="bars-container" id="ring-bars"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Part 3: Virtual Nodes (Vnodes) -->
+  <div class="vnodes-card">
+    <div class="panel-header" style="border-bottom:0; padding-bottom:0;">
+      <div>
+        <div class="panel-title" style="font-size:17px;">3. The Load Imbalance Problem & Virtual Nodes (Vnodes)</div>
+        <p style="font-size:13px; color:var(--text-muted); margin-top:4px;">
+          With only 1 token per server (vnode = 1), servers are randomly spaced: one node might own an arc of 180° while another owns 15°. Virtual nodes give each physical server multiple tokens spread around the ring.
+        </p>
+      </div>
+    </div>
+
+    <div class="metrics-strip">
+      <div class="metric-cell">
+        <div class="cell-title">Imbalance Ratio (Max / Avg Load)</div>
+        <div class="cell-val" id="metric-ratio">1.14x</div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">1.00x is perfectly uniform balance</div>
+      </div>
+      <div class="metric-cell">
+        <div class="cell-title">Heaviest Server Load</div>
+        <div class="cell-val" id="metric-max-load">2,284 keys</div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Expected average: <span id="metric-avg-load">2,000</span> keys</div>
+      </div>
+      <div class="metric-cell">
+        <div class="cell-title">Lightest Server Load</div>
+        <div class="cell-val" id="metric-min-load">1,780 keys</div>
+        <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Prevents server starvation or hot-spots</div>
+      </div>
+    </div>
+
+    <p style="font-size:13px; color:var(--text-muted);">
+      Drag the <strong>Virtual nodes</strong> slider above from <strong>1</strong> (uneven, high max/avg ratio ~2.0x+) to <strong>100+</strong> (smooth, max/avg ratio ~1.1x). Production systems like Apache Cassandra and DynamoDB typically default to <strong>128–256 virtual nodes</strong> per physical node.
+    </p>
+  </div>
+
+  <!-- Explanation & Production Notes -->
+  <div class="info-card">
+    <h3>Why this matters: Avoiding the Cache Stampede</h3>
+    <p>
+      In high-throughput architectures (CDNs like Akamai/Cloudflare, web caches like Redis/Memcached, and databases like Cassandra and DynamoDB), a server reboot or autoscaling event should not trigger backend collapse.
+    </p>
+    <ul>
+      <li><strong>With naive modulo:</strong> Adding 1 node to a 10-node cache evicts <strong>90%</strong> of keys. Your cache hit rate instantly craters from 95% to 10%, sending a 10x surge of queries directly to your database (a cache stampede).</li>
+      <li><strong>With consistent hashing:</strong> Adding 1 node to a 10-node cache only evicts <strong>9.1%</strong> (1/11). 90.9% of cached entries remain in place untouched.</li>
+      <li><strong>Bounded-load consistent hashing:</strong> Google's 2017 variation (Mirrokni et al.) sets an explicit cap of <em>(1 + ε) × average load</em> per server. If the assigned node is at capacity, keys spill over clockwise to the next neighbor, guaranteeing zero hotspot overload even with pathological key distributions.</li>
+    </ul>
+    <div style="margin-top:12px; font-size:12px; color:var(--text-dim);">
+      <strong>Model assumptions:</strong> 10,000 keys (hashed using 32-bit Murmur-style FNV permutation). Servers labeled Node A through J. Ring space is a 32-bit unsigned integer ring [0, 2³² - 1].
+    </div>
+  </div>
+
+  <!-- Required Read the source section -->
+  <div class="sources">
+    <h2>Read the source</h2>
+    <div class="source-item">
+      • <a href="https://www.cs.princeton.edu/courses/archive/fall09/cos518/papers/chash.pdf" target="_blank" rel="noopener noreferrer">Karger et al. (1997) — Consistent Hashing and Random Trees</a>: The foundational MIT paper that invented consistent hashing for distributed web caches.
+    </div>
+    <div class="source-item">
+      • <a href="https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf" target="_blank" rel="noopener noreferrer">DeCandia et al. (2007) — Dynamo: Amazon's Highly Available Key-value Store</a>: Amazon's seminal paper demonstrating consistent hashing with virtual nodes at massive production scale.
+    </div>
+  </div>
+
+  <footer>
+    Day 11 · built daily
+  </footer>
+</div>
+
+<script>
+(function() {
+  // Deterministic 32-bit integer hash function (FNV-1a variant with Murmur3 finalizer mix)
+  function hashString(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    h ^= h >>> 16;
+    h = Math.imul(h, 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+    return h >>> 0; // Return unsigned 32-bit
+  }
+
+  const NUM_KEYS = 10000;
+  // Precompute hashes for 10,000 keys
+  const keyHashes = new Uint32Array(NUM_KEYS);
+  for (let i = 0; i < NUM_KEYS; i++) {
+    keyHashes[i] = hashString("user_session_token_key_" + i);
+  }
+
+  const SERVER_NAMES = ["Node A", "Node B", "Node C", "Node D", "Node E", "Node F", "Node G", "Node H", "Node I", "Node J"];
+  const SERVER_COLORS = [
+    "#38bdf8", // Sky blue
+    "#f59e0b", // Amber
+    "#10b981", // Emerald
+    "#a855f7", // Purple
+    "#ec4899", // Pink
+    "#06b6d4", // Cyan
+    "#eab308", // Yellow
+    "#84cc16", // Lime
+    "#f97316", // Orange
+    "#6366f1"  // Indigo
+  ];
+
+  // State
+  let N_before = 4;
+  let N_after = 5;
+  let vnodes = 50;
+
+  // DOM Elements
+  const heroNaivePct = document.getElementById("hero-naive-pct");
+  const heroNaiveKeys = document.getElementById("hero-naive-keys");
+  const heroRingPct = document.getElementById("hero-ring-pct");
+  const heroRingKeys = document.getElementById("hero-ring-keys");
+  const heroRingTheory = document.getElementById("hero-ring-theory");
+  const heroRingSafe = document.getElementById("hero-ring-safe");
+  const beforeTexts = document.querySelectorAll(".n-before-text");
+  const afterTexts = document.querySelectorAll(".n-after-text");
+  const naiveSampleGrid = document.getElementById("naive-sample-grid");
+  const naiveBars = document.getElementById("naive-bars");
+  const ringBars = document.getElementById("ring-bars");
+  const ringLegend = document.getElementById("ring-legend");
+  const canvas = document.getElementById("ring-canvas");
+  const ctx = canvas.getContext("2d");
+  const vnodeSlider = document.getElementById("vnode-slider");
+  const vnodeDisplay = document.getElementById("vnode-display");
+  const metricRatio = document.getElementById("metric-ratio");
+  const metricMaxLoad = document.getElementById("metric-max-load");
+  const metricMinLoad = document.getElementById("metric-min-load");
+  const metricAvgLoad = document.getElementById("metric-avg-load");
+  const buttons = document.querySelectorAll("#transition-buttons button");
+
+  // Build ring tokens: returns array of { pos: 0..2^32-1, serverIdx: number } sorted by pos
+  function buildRing(numServers, vnodesPerServer) {
+    const tokens = [];
+    for (let s = 0; s < numServers; s++) {
+      for (let v = 0; v < vnodesPerServer; v++) {
+        const tokenName = `server_${s}_vnode_${v}`;
+        tokens.push({
+          pos: hashString(tokenName),
+          serverIdx: s
+        });
+      }
+    }
+    tokens.sort((a, b) => a.pos - b.pos);
+    return tokens;
+  }
+
+  // Clockwise lookup on ring using binary search
+  function lookupServer(keyHash, ring) {
+    let low = 0;
+    let high = ring.length - 1;
+    let ans = 0;
+    while (low <= high) {
+      const mid = (low + high) >>> 1;
+      if (ring[mid].pos >= keyHash) {
+        ans = mid;
+        high = mid - 1;
+      } else {
+        low = mid + 1;
+      }
+    }
+    // If keyHash is greater than all tokens on ring, clockwise wraps around to ring[0]
+    if (low >= ring.length) {
+      return ring[0].serverIdx;
+    }
+    return ring[ans].serverIdx;
+  }
+
+  function recalculate() {
+    // 1. Naive calculations
+    let naiveMovedCount = 0;
+    const naiveLoadsAfter = new Array(N_after).fill(0);
+    const naiveSample = [];
+
+    for (let i = 0; i < NUM_KEYS; i++) {
+      const h = keyHashes[i];
+      const sBefore = h % N_before;
+      const sAfter = h % N_after;
+      if (sBefore !== sAfter) {
+        naiveMovedCount++;
+      }
+      naiveLoadsAfter[sAfter]++;
+
+      if (i < 8) {
+        naiveSample.push({
+          keyIdx: i,
+          sBefore,
+          sAfter,
+          moved: sBefore !== sAfter
+        });
+      }
+    }
+
+    // 2. Consistent Ring calculations
+    const ringBefore = buildRing(N_before, vnodes);
+    const ringAfter = buildRing(N_after, vnodes);
+
+    let ringMovedCount = 0;
+    const ringLoadsAfter = new Array(N_after).fill(0);
+
+    for (let i = 0; i < NUM_KEYS; i++) {
+      const h = keyHashes[i];
+      const sBefore = lookupServer(h, ringBefore);
+      const sAfter = lookupServer(h, ringAfter);
+      if (sBefore !== sAfter) {
+        ringMovedCount++;
+      }
+      ringLoadsAfter[sAfter]++;
+    }
+
+    // Percentages
+    const naivePct = (naiveMovedCount / NUM_KEYS * 100);
+    const ringPct = (ringMovedCount / NUM_KEYS * 100);
+    const ringSafePct = (100 - ringPct);
+
+    // Update UI elements
+    heroNaivePct.textContent = naivePct.toFixed(1) + "%";
+    heroNaiveKeys.textContent = naiveMovedCount.toLocaleString();
+    heroRingPct.textContent = ringPct.toFixed(1) + "%";
+    heroRingKeys.textContent = ringMovedCount.toLocaleString();
+    heroRingTheory.textContent = `~${(100 / N_after).toFixed(0)}%`;
+    heroRingSafe.textContent = ringSafePct.toFixed(1) + "%";
+
+    beforeTexts.forEach(el => el.textContent = N_before);
+    afterTexts.forEach(el => el.textContent = N_after);
+
+    // Naive Sample Grid
+    naiveSampleGrid.innerHTML = naiveSample.map(s => {
+      const statusClass = s.moved ? "moved" : "stayed";
+      const arrow = s.moved
+        ? `${SERVER_NAMES[s.sBefore]} → ${SERVER_NAMES[s.sAfter]}`
+        : `${SERVER_NAMES[s.sBefore]} (stayed)`;
+      return `<div class="sample-pill ${statusClass}">
+        <span>key-${s.keyIdx}</span>
+        <span>${arrow}</span>
+      </div>`;
+    }).join("");
+
+    // Render Naive Bars
+    naiveBars.innerHTML = naiveLoadsAfter.map((cnt, idx) => {
+      const pct = (cnt / NUM_KEYS * 100).toFixed(1);
+      const widthPct = Math.min(100, (cnt / (NUM_KEYS / N_after * 1.5)) * 100);
+      return `<div class="bar-row">
+        <span class="bar-name" style="color:${SERVER_COLORS[idx]}">${SERVER_NAMES[idx]}</span>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${widthPct}%; background:${SERVER_COLORS[idx]};"></div>
+        </div>
+        <span class="bar-val">${cnt.toLocaleString()} (${pct}%)</span>
+      </div>`;
+    }).join("");
+
+    // Render Ring Bars
+    ringBars.innerHTML = ringLoadsAfter.map((cnt, idx) => {
+      const pct = (cnt / NUM_KEYS * 100).toFixed(1);
+      const widthPct = Math.min(100, (cnt / (NUM_KEYS / N_after * 1.5)) * 100);
+      return `<div class="bar-row">
+        <span class="bar-name" style="color:${SERVER_COLORS[idx]}">${SERVER_NAMES[idx]}</span>
+        <div class="bar-track">
+          <div class="bar-fill" style="width:${widthPct}%; background:${SERVER_COLORS[idx]};"></div>
+        </div>
+        <span class="bar-val">${cnt.toLocaleString()} (${pct}%)</span>
+      </div>`;
+    }).join("");
+
+    // Legend
+    ringLegend.innerHTML = Array.from({ length: N_after }, (_, idx) => {
+      const isNew = idx >= N_before;
+      return `<div class="legend-item">
+        <span class="legend-dot" style="background:${SERVER_COLORS[idx]}"></span>
+        <span>${SERVER_NAMES[idx]}${isNew ? ' (New)' : ''}</span>
+      </div>`;
+    }).join("");
+
+    // Imbalance metrics
+    const maxLoad = Math.max(...ringLoadsAfter);
+    const minLoad = Math.min(...ringLoadsAfter);
+    const avgLoad = NUM_KEYS / N_after;
+    const ratio = (maxLoad / avgLoad).toFixed(2);
+
+    metricRatio.textContent = ratio + "x";
+    metricMaxLoad.textContent = maxLoad.toLocaleString() + " keys";
+    metricMinLoad.textContent = minLoad.toLocaleString() + " keys";
+    metricAvgLoad.textContent = Math.round(avgLoad).toLocaleString();
+
+    // Render Ring Canvas
+    drawRing(ringAfter);
+  }
+
+  // Draw ring on 2D canvas with high-DPI crispness
+  function drawRing(ring) {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const size = rect.width || 340;
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    ctx.scale(dpr, dpr);
+
+    const cx = size / 2;
+    const cy = size / 2;
+    const radius = size * 0.38;
+    const twoPi = Math.PI * 2;
+    const maxHash = 0xFFFFFFFF;
+
+    ctx.clearRect(0, 0, size, size);
+
+    // Draw main circle track
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, twoPi);
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 14;
+    ctx.stroke();
+
+    // Draw arcs representing server ownership slices
+    // Each token at ring[i] owns the interval [ ring[i-1].pos, ring[i].pos ]
+    const nTokens = ring.length;
+    for (let i = 0; i < nTokens; i++) {
+      const prevPos = i === 0 ? ring[nTokens - 1].pos : ring[i - 1].pos;
+      const curPos = ring[i].pos;
+      const sIdx = ring[i].serverIdx;
+
+      let startAngle = (prevPos / maxHash) * twoPi - Math.PI / 2;
+      let endAngle = (curPos / maxHash) * twoPi - Math.PI / 2;
+      if (endAngle < startAngle) {
+        endAngle += twoPi;
+      }
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, startAngle, endAngle);
+      ctx.strokeStyle = SERVER_COLORS[sIdx];
+      // Make newer server glow slightly bolder
+      ctx.lineWidth = sIdx >= N_before ? 15 : 12;
+      ctx.stroke();
+    }
+
+    // Draw node markers / ticks
+    // For visual clarity, if vnodes > 20, render thin ticks; if vnodes <= 10, draw circles
+    const drawDots = vnodes <= 15;
+    for (let i = 0; i < nTokens; i++) {
+      const angle = (ring[i].pos / maxHash) * twoPi - Math.PI / 2;
+      const sIdx = ring[i].serverIdx;
+      const color = SERVER_COLORS[sIdx];
+
+      if (drawDots) {
+        const px = cx + Math.cos(angle) * radius;
+        const py = cy + Math.sin(angle) * radius;
+        ctx.beginPath();
+        ctx.arc(px, py, 6, 0, twoPi);
+        ctx.fillStyle = "#0b0f17";
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+      } else {
+        const innerR = radius - 7;
+        const outerR = radius + 7;
+        const x1 = cx + Math.cos(angle) * innerR;
+        const y1 = cy + Math.sin(angle) * innerR;
+        const x2 = cx + Math.cos(angle) * outerR;
+        const y2 = cy + Math.sin(angle) * outerR;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+
+    // Center circular badge
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 0.55, 0, twoPi);
+    ctx.fillStyle = "#121824";
+    ctx.fill();
+    ctx.strokeStyle = "#1e293b";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.fillStyle = "#f1f5f9";
+    ctx.font = "bold 15px -apple-system, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`${N_after} Servers`, cx, cy - 10);
+
+    ctx.font = "11px ui-monospace, monospace";
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText(`${nTokens} token points`, cx, cy + 12);
+  }
+
+  // Event Listeners
+  buttons.forEach(btn => {
+    btn.addEventListener("click", () => {
+      buttons.forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      N_before = parseInt(btn.dataset.from, 10);
+      N_after = parseInt(btn.dataset.to, 10);
+      recalculate();
+    });
+  });
+
+  vnodeSlider.addEventListener("input", (e) => {
+    vnodes = parseInt(e.target.value, 10);
+    vnodeDisplay.textContent = vnodes;
+    recalculate();
+  });
+
+  window.addEventListener("resize", () => {
+    const ringAfter = buildRing(N_after, vnodes);
+    drawRing(ringAfter);
+  });
+
+  // Initial calculation & render
+  recalculate();
+})();
+</script>
+</body>
+</html>
