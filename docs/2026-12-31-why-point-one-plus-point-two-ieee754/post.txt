@@ -1,0 +1,1 @@
+0.1 isn't 0.1: your CPU stores 0.1000000000000000055511151231257827021181583404541015625. That’s why 0.1 + 0.2 = 0.30000000000000004. Inspect every bit, flip them live, and see why binary can't store 1/10 cleanly.

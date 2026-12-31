@@ -1,0 +1,1195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Why 0.1 + 0.2 ≠ 0.3: IEEE 754 Bit Inspector</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card-bg: #131c31;
+      --card-sub: #1a253e;
+      --border: #293856;
+      --border-light: #3d5075;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --sign: #38bdf8;
+      --sign-bg: rgba(56, 189, 248, 0.15);
+      --sign-border: #0284c7;
+      --exp: #34d399;
+      --exp-bg: rgba(52, 211, 153, 0.15);
+      --exp-border: #059669;
+      --mant: #fbbf24;
+      --mant-bg: rgba(251, 191, 36, 0.15);
+      --mant-border: #d97706;
+      --danger: #f87171;
+      --danger-bg: rgba(248, 113, 113, 0.15);
+      --success: #4ade80;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      padding: 24px 16px 48px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    header {
+      margin-bottom: 28px;
+    }
+
+    .badge-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 3px 8px;
+      border-radius: 4px;
+      background: #1e293b;
+      color: #94a3b8;
+      border: 1px solid var(--border);
+    }
+
+    h1 {
+      font-size: clamp(24px, 4vw, 36px);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      line-height: 1.2;
+      margin-bottom: 8px;
+    }
+
+    .subhead {
+      font-size: 16px;
+      color: var(--text-muted);
+      max-width: 720px;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: var(--card-sub);
+      padding: 3px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-top: 16px;
+    }
+
+    .mode-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mode-btn.active {
+      background: #2563eb;
+      color: #ffffff;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+
+    .card-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .card-desc {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-bottom: 16px;
+    }
+
+    /* Input controls */
+    .input-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+      min-width: 200px;
+    }
+
+    label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    input[type="text"], input[type="number"] {
+      background: #080d19;
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 16px;
+      padding: 10px 14px;
+      outline: none;
+      width: 100%;
+    }
+
+    input:focus {
+      border-color: #38bdf8;
+    }
+
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 4px;
+    }
+
+    .preset-btn {
+      background: var(--card-sub);
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+      padding: 4px 10px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .preset-btn:hover {
+      background: #233354;
+      border-color: #475569;
+      color: #ffffff;
+    }
+
+    /* Bit Inspector Visualizer */
+    .bit-legend {
+      display: flex;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      margin-bottom: 12px;
+      padding: 8px 12px;
+      background: #080d19;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+    }
+
+    .legend-dot.sign { background: var(--sign); }
+    .legend-dot.exp { background: var(--exp); }
+    .legend-dot.mant { background: var(--mant); }
+
+    .bits-container {
+      background: #080d19;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      margin-bottom: 16px;
+    }
+
+    .bits-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      min-width: 100%;
+    }
+
+    .bit-btn {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 38px;
+      padding: 2px 0;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: var(--font-mono);
+      border: 1px solid transparent;
+      user-select: none;
+      transition: filter 0.1s;
+    }
+
+    .bit-btn:hover {
+      filter: brightness(1.25);
+    }
+
+    .bit-val {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .bit-idx {
+      font-size: 8px;
+      color: var(--text-dim);
+      line-height: 1;
+      margin-top: 3px;
+    }
+
+    .bit-btn.sign {
+      background: var(--sign-bg);
+      border-color: var(--sign-border);
+      color: var(--sign);
+    }
+
+    .bit-btn.exp {
+      background: var(--exp-bg);
+      border-color: var(--exp-border);
+      color: var(--exp);
+    }
+
+    .bit-btn.mant {
+      background: var(--mant-bg);
+      border-color: var(--mant-border);
+      color: var(--mant);
+    }
+
+    .bit-btn[data-val="0"] .bit-val {
+      opacity: 0.45;
+    }
+
+    .hint-tap {
+      font-size: 12px;
+      color: var(--text-dim);
+      text-align: right;
+      margin-top: -8px;
+      margin-bottom: 12px;
+    }
+
+    /* Analysis breakdown */
+    .analysis-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .analysis-box {
+      background: #080d19;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+    }
+
+    .analysis-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-dim);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .analysis-val {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      color: #ffffff;
+      word-break: break-all;
+    }
+
+    .highlight-exact {
+      background: #080d19;
+      border: 1px solid var(--border-light);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .exact-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #38bdf8;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .exact-decimal {
+      font-family: var(--font-mono);
+      font-size: 15px;
+      color: #ffffff;
+      word-break: break-all;
+      line-height: 1.6;
+    }
+
+    .exact-decimal .error-part {
+      color: var(--danger);
+      font-weight: 700;
+      background: rgba(248, 113, 113, 0.12);
+      padding: 0 2px;
+      border-radius: 2px;
+    }
+
+    .math-formula {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      background: #0e1626;
+      border-left: 3px solid #38bdf8;
+      padding: 10px 12px;
+      border-radius: 0 6px 6px 0;
+      color: #cbd5e1;
+      margin-top: 10px;
+      word-break: break-all;
+    }
+
+    /* Calculator Row */
+    .calc-row {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 640px) {
+      .calc-row {
+        grid-template-columns: 1fr;
+      }
+      .calc-operator {
+        text-align: center;
+      }
+    }
+
+    .calc-operator {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-dim);
+    }
+
+    .calc-result-box {
+      background: #080d19;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+
+    .calc-comparison {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .comp-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 12px;
+      background: #0e1626;
+      border-radius: 6px;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+
+    .status-badge.false {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border: 1px solid var(--danger);
+    }
+
+    .status-badge.true {
+      background: rgba(74, 222, 128, 0.15);
+      color: var(--success);
+      border: 1px solid var(--success);
+    }
+
+    /* Explainer section */
+    .explainer-box {
+      background: #080d19;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    .explainer-box h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 8px;
+    }
+
+    .explainer-box p {
+      font-size: 14px;
+      color: #cbd5e1;
+      margin-bottom: 12px;
+      line-height: 1.6;
+    }
+
+    .code-pill {
+      font-family: var(--font-mono);
+      background: #1e293b;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #38bdf8;
+      font-size: 13px;
+    }
+
+    .trap-card {
+      background: #080d19;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+
+    .trap-card h4 {
+      font-size: 14px;
+      font-weight: 700;
+      color: #f1f5f9;
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .trap-demo {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      color: #94a3b8;
+      background: #0b1120;
+      padding: 8px 10px;
+      border-radius: 6px;
+      margin-top: 6px;
+    }
+
+    .trap-demo strong {
+      color: #ffffff;
+    }
+
+    /* Sources */
+    .source-item {
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .source-item:last-child {
+      border-bottom: none;
+    }
+
+    .source-link {
+      font-size: 14px;
+      font-weight: 600;
+      color: #38bdf8;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .source-desc {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-top: 36px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+  </style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Why 0.1 + 0.2 ≠ 0.3: IEEE 754 Bit Inspector">
+<meta property="og:description" content="Bit-level IEEE 754 float inspector showing why binary arithmetic breaks on 0.1 + 0.2.">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2026-12-31-why-point-one-plus-point-two-ieee754/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2026-12-31-why-point-one-plus-point-two-ieee754/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Why 0.1 + 0.2 ≠ 0.3: IEEE 754 Bit Inspector">
+<meta name="twitter:description" content="Bit-level IEEE 754 float inspector showing why binary arithmetic breaks on 0.1 + 0.2.">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2026-12-31-why-point-one-plus-point-two-ieee754/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <div class="badge-bar">
+      <span class="badge">IEEE 754 Interactive Tool</span>
+      <span class="badge">Floating-Point Arithmetic</span>
+    </div>
+    <h1>Why 0.1 + 0.2 is not 0.3</h1>
+    <p class="subhead">
+      Binary can no more store 1/10 exactly than decimal can store 1/3. Inspect every bit of IEEE 754 floating-point memory, flip bits live, and see the exact arithmetic your CPU executes.
+    </p>
+
+    <div class="mode-switch">
+      <button class="mode-btn active" id="mode-64" onclick="setPrecision(64)">64-bit Double (standard JS)</button>
+      <button class="mode-btn" id="mode-32" onclick="setPrecision(32)">32-bit Single (Float32)</button>
+    </div>
+  </header>
+
+  <!-- Live Addition Calculator -->
+  <section class="card">
+    <div class="card-title">
+      <span>The Infamous Addition: a + b</span>
+      <span style="font-size: 13px; font-weight: normal; color: var(--text-muted);" id="calc-precision-tag">IEEE 754 binary64</span>
+    </div>
+    <p class="card-desc">Type two numbers below to see how floating-point rounding causes the famous JavaScript bug.</p>
+
+    <div class="calc-row">
+      <div class="input-group">
+        <label for="calc-a">Value a</label>
+        <input type="text" id="calc-a" value="0.1">
+      </div>
+      <div class="calc-operator">+</div>
+      <div class="input-group">
+        <label for="calc-b">Value b</label>
+        <input type="text" id="calc-b" value="0.2">
+      </div>
+    </div>
+
+    <div class="calc-result-box">
+      <div style="font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; margin-bottom: 8px;">Addition Breakdown</div>
+
+      <div class="calc-comparison">
+        <div class="comp-row">
+          <span style="color: var(--text-muted);">Exact stored a:</span>
+          <span id="calc-exact-a">0.1000000000000000055511151231257827021181583404541015625</span>
+        </div>
+        <div class="comp-row">
+          <span style="color: var(--text-muted);">Exact stored b:</span>
+          <span id="calc-exact-b">0.200000000000000011102230246251565404236316680908203125</span>
+        </div>
+        <div class="comp-row" style="background: #132238; border: 1px solid var(--border-light);">
+          <span style="color: #38bdf8; font-weight: 700;">CPU Sum result:</span>
+          <span id="calc-display-sum" style="font-weight: 700; color: #ffffff;">0.30000000000000004</span>
+        </div>
+        <div class="comp-row">
+          <span style="color: var(--text-muted);">Target 0.3 stored:</span>
+          <span id="calc-exact-03">0.299999999999999988897769753748434595763683319091796875</span>
+        </div>
+        <div class="comp-row">
+          <span>Equality check: <code class="code-pill">a + b === 0.3</code></span>
+          <span class="status-badge false" id="calc-eq-status">false</span>
+        </div>
+        <div class="comp-row">
+          <span>Safe epsilon test: <code class="code-pill">Math.abs((a + b) - 0.3) &lt; EPSILON</code></span>
+          <span class="status-badge true" id="calc-eps-status">true</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Bit Inspector -->
+  <section class="card">
+    <div class="card-title">
+      <span>Interactive Bit Inspector</span>
+      <span style="font-size: 13px; font-weight: normal; color: var(--text-muted);" id="inspector-precision-label">64-bit (1 sign, 11 exp, 52 mantissa)</span>
+    </div>
+    <p class="card-desc">Type any decimal or click any individual bit box to flip it (0 ↔ 1) and watch the value recalculate live.</p>
+
+    <div class="input-row">
+      <div class="input-group">
+        <label for="inspect-input">Decimal Input</label>
+        <input type="text" id="inspect-input" value="0.1">
+        <div class="presets">
+          <button class="preset-btn" onclick="setInspectorValue(0.1)">0.1</button>
+          <button class="preset-btn" onclick="setInspectorValue(0.2)">0.2</button>
+          <button class="preset-btn" onclick="setInspectorValue(0.3)">0.3</button>
+          <button class="preset-btn" onclick="setInspectorValue(0.1 + 0.2)">0.1 + 0.2</button>
+          <button class="preset-btn" onclick="setInspectorValue(1000000000000000)">1e15 (Money)</button>
+          <button class="preset-btn" onclick="setInspectorValue(9007199254740992)">2^53 (Limit)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bit Legend -->
+    <div class="bit-legend">
+      <div class="legend-item">
+        <div class="legend-dot sign"></div>
+        <span id="legend-sign-label">Sign (1 bit)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot exp"></div>
+        <span id="legend-exp-label">Exponent (11 bits, bias 1023)</span>
+      </div>
+      <div class="legend-item">
+        <div class="legend-dot mant"></div>
+        <span id="legend-mant-label">Mantissa / Significand (52 bits)</span>
+      </div>
+    </div>
+
+    <!-- Clickable Bits -->
+    <div class="bits-container">
+      <div class="bits-grid" id="bits-grid"></div>
+    </div>
+    <div class="hint-tap">Click any bit above to flip it live</div>
+
+    <!-- Exact Decimal Display -->
+    <div class="highlight-exact">
+      <div class="exact-title">Exact Value Stored in Hardware Memory:</div>
+      <div class="exact-decimal" id="exact-stored-val">0.1000000000000000055511151231257827021181583404541015625</div>
+      <div class="math-formula" id="math-formula">
+        (-1)^0 × 2^(1019 - 1023) × (1 + 0.600000000000000088817841970012523233890533447265625)
+      </div>
+    </div>
+
+    <!-- Detailed Stats -->
+    <div class="analysis-grid">
+      <div class="analysis-box">
+        <div class="analysis-label">Hexadecimal Memory</div>
+        <div class="analysis-val" id="hex-display">0x3fb999999999999a</div>
+      </div>
+      <div class="analysis-box">
+        <div class="analysis-label">Rounding Error vs Intended</div>
+        <div class="analysis-val" id="error-display" style="color: var(--danger);">+5.551115123125783 × 10^-18</div>
+      </div>
+      <div class="analysis-box">
+        <div class="analysis-label">Step to Next Float (1 ULP)</div>
+        <div class="analysis-val" id="ulp-display">1.3877787807814457 × 10^-17</div>
+      </div>
+      <div class="analysis-box">
+        <div class="analysis-label">Predecessor &amp; Successor</div>
+        <div class="analysis-val" id="neighbors-display" style="font-size: 12px; color: var(--text-muted);">
+          Prev: 0.09999999999999999<br>Next: 0.10000000000000002
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Plain-words explanation -->
+  <section class="card">
+    <div class="card-title">Why Binary Cannot Represent 0.1 Exactly</div>
+    <div class="explainer-box">
+      <h3>The Prime Factor Rule</h3>
+      <p>
+        In base 10 (decimal), the prime factors of 10 are <strong>2</strong> and <strong>5</strong>. Any fraction whose denominator can be factored into only 2s and 5s has a finite decimal representation: <code>1/2 = 0.5</code>, <code>1/4 = 0.25</code>, <code>1/5 = 0.2</code>, <code>1/10 = 0.1</code>. But <code>1/3</code> repeats forever (<code>0.333333...</code>) because 3 is not a factor of 10.
+      </p>
+      <p>
+        In base 2 (binary), the only prime factor is <strong>2</strong>. Therefore, <em>only fractions whose denominator is a power of 2</em> can terminate (e.g. <code>1/2</code>, <code>1/4</code>, <code>1/8</code>, <code>1/16</code>).
+      </p>
+      <p>
+        The fraction <strong>1/10</strong> in lowest terms has a denominator with <strong>5</strong>. Because 5 is not 2, 1/10 in binary repeats forever into infinity:
+      </p>
+      <div class="math-formula" style="color: #34d399;">
+        1/10 = 0.00011001100110011001100110011001100110011... (base 2)
+      </div>
+      <p style="margin-top: 10px;">
+        Since IEEE 754 64-bit float has only 53 bits of precision, the computer is forced to truncate and round up at bit 53. The roundoff error is baked into 0.1 before you even add anything!
+      </p>
+    </div>
+  </section>
+
+  <!-- Real world traps -->
+  <section class="card">
+    <div class="card-title">Four Real-World Traps Every Engineer Encounters</div>
+    <p class="card-desc">Real traps computed live in this browser session.</p>
+
+    <div class="trap-card">
+      <h4>
+        <span>1. Cumulative Loop Drift</span>
+        <span class="status-badge false">Bug Hazard</span>
+      </h4>
+      <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">
+        Adding 0.1 in a loop ten times does not equal 1.0 because the rounding error accumulates.
+      </p>
+      <div class="trap-demo" id="trap-loop-demo">
+        0.1 + 0.1 + ... (10 times) = <strong>0.9999999999999999</strong> (total === 1.0 is <strong>false</strong>)
+      </div>
+    </div>
+
+    <div class="trap-card">
+      <h4>
+        <span>2. The Quadrillion Dollar Cent (Financial Ruin)</span>
+        <span class="status-badge false">Money Loss</span>
+      </h4>
+      <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">
+        As numbers grow, the gap between consecutive representable numbers (ULP) widens. At $1,000,000,000,000,000 (1 quadrillion), the ULP is <strong>$0.125</strong> (12.5 cents).
+      </p>
+      <div class="trap-demo" id="trap-money-demo">
+        1000000000000000.00 + 0.01 === <strong>1000000000000000.00</strong> (pennies literally evaporate!)
+      </div>
+    </div>
+
+    <div class="trap-card">
+      <h4>
+        <span>3. JavaScript Safe Integer Boundary (2^53)</span>
+        <span class="status-badge false">Limit Reached</span>
+      </h4>
+      <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">
+        With 52 mantissa bits + 1 hidden bit, doubles can represent integers exactly only up to 2^53 - 1 (<code>9,007,199,254,740,991</code>). Above this, odd integers cannot exist.
+      </p>
+      <div class="trap-demo">
+        9007199254740992 + 1 === <strong>9007199254740992</strong> (is <strong>true</strong>)
+      </div>
+    </div>
+
+    <div class="trap-card">
+      <h4>
+        <span>4. The Professional Fix: Epsilon &amp; Cents</span>
+        <span class="status-badge true">Best Practice</span>
+      </h4>
+      <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">
+        Never use <code>==</code> or <code>===</code> on floats. For scientific calculations, compare differences against <code>Number.EPSILON</code>. For financial balances, store currency in smallest integer units (e.g. cents) or dedicated Decimal types.
+      </p>
+      <div class="trap-demo">
+        Math.abs(0.1 + 0.2 - 0.3) &lt; Number.EPSILON &nbsp;→&nbsp; <strong>true</strong> (EPSILON ≈ 2.22e-16)
+      </div>
+    </div>
+  </section>
+
+  <!-- Read the source -->
+  <section class="card">
+    <div class="card-title">Read the source</div>
+    <p class="card-desc">The canonical papers, specifications, and reference sites documenting this standard.</p>
+
+    <div class="source-item">
+      <a href="https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html" target="_blank" rel="noopener noreferrer" class="source-link">
+        David Goldberg (1991): "What Every Computer Scientist Should Know About Floating-Point Arithmetic"
+      </a>
+      <div class="source-desc">The seminal ACM Computing Surveys paper explaining roundoff error, guard digits, cancellation, and IEEE 754 precision design.</div>
+    </div>
+
+    <div class="source-item">
+      <a href="https://0.30000000000000004.com/" target="_blank" rel="noopener noreferrer" class="source-link">
+        0.30000000000000004.com
+      </a>
+      <div class="source-desc">Demonstration showing the exact same 0.1 + 0.2 floating-point result reproduced across 50+ programming languages.</div>
+    </div>
+
+    <div class="source-item">
+      <a href="https://en.wikipedia.org/wiki/IEEE_754" target="_blank" rel="noopener noreferrer" class="source-link">
+        IEEE 754 Standard on Wikipedia
+      </a>
+      <div class="source-desc">The complete technical specification of single-precision (binary32) and double-precision (binary64) formats and rounding modes.</div>
+    </div>
+  </section>
+
+  <footer>
+    <div>Day 12 · built daily</div>
+  </footer>
+</div>
+
+<script>
+  let currentPrecision = 64; // 64 or 32
+  let currentInspectorVal = 0.1;
+
+  // Buffer helpers
+  const buf64 = new ArrayBuffer(8);
+  const f64 = new Float64Array(buf64);
+  const u64 = new BigUint64Array(buf64);
+
+  const buf32 = new ArrayBuffer(4);
+  const f32 = new Float32Array(buf32);
+  const u32 = new Uint32Array(buf32);
+
+  function doubleToBits(val) {
+    f64[0] = val;
+    return u64[0];
+  }
+
+  function bitsToDouble(bits) {
+    u64[0] = bits;
+    return f64[0];
+  }
+
+  function floatToBits(val) {
+    f32[0] = val;
+    return u32[0];
+  }
+
+  function bitsToFloat(bits) {
+    u32[0] = bits;
+    return f32[0];
+  }
+
+  // Exact BigInt decimal expansion
+  function getExactDecimal(val, is64 = true) {
+    if (Number.isNaN(val)) return "NaN";
+    if (!isFinite(val)) return val > 0 ? "+Infinity" : "-Infinity";
+
+    if (is64) {
+      f64[0] = val;
+      const bits = u64[0];
+      const sign = Number(bits >> 63n);
+      const expRaw = Number((bits >> 52n) & 0x7FFn);
+      const mant = bits & 0x000FFFFFFFFFFFFFn;
+
+      if (expRaw === 0 && mant === 0n) return sign ? "-0.0" : "0.0";
+
+      let M, E;
+      if (expRaw === 0) {
+        M = mant;
+        E = -1022 - 52;
+      } else {
+        M = (1n << 52n) | mant;
+        E = expRaw - 1023 - 52;
+      }
+
+      const prefix = sign ? "-" : "";
+      if (E >= 0) {
+        const num = M * (2n ** BigInt(E));
+        return prefix + num.toString() + ".0";
+      } else {
+        const K = BigInt(-E);
+        const num = M * (5n ** K);
+        let str = num.toString();
+        const kNum = Number(K);
+        if (str.length <= kNum) {
+          str = "0." + "0".repeat(kNum - str.length) + str;
+        } else {
+          const split = str.length - kNum;
+          str = str.slice(0, split) + "." + str.slice(split);
+        }
+        if (str.includes('.')) {
+          str = str.replace(/0+$/, '');
+          if (str.endsWith('.')) str += '0';
+        }
+        return prefix + str;
+      }
+    } else {
+      f32[0] = val;
+      const bits = u32[0];
+      const sign = (bits >> 31) & 1;
+      const expRaw = (bits >> 23) & 0xFF;
+      const mant = BigInt(bits & 0x7FFFFF);
+
+      if (expRaw === 0 && mant === 0n) return sign ? "-0.0" : "0.0";
+
+      let M, E;
+      if (expRaw === 0) {
+        M = mant;
+        E = -126 - 23;
+      } else {
+        M = (1n << 23n) | mant;
+        E = expRaw - 127 - 23;
+      }
+
+      const prefix = sign ? "-" : "";
+      if (E >= 0) {
+        const num = M * (2n ** BigInt(E));
+        return prefix + num.toString() + ".0";
+      } else {
+        const K = BigInt(-E);
+        const num = M * (5n ** K);
+        let str = num.toString();
+        const kNum = Number(K);
+        if (str.length <= kNum) {
+          str = "0." + "0".repeat(kNum - str.length) + str;
+        } else {
+          const split = str.length - kNum;
+          str = str.slice(0, split) + "." + str.slice(split);
+        }
+        if (str.includes('.')) {
+          str = str.replace(/0+$/, '');
+          if (str.endsWith('.')) str += '0';
+        }
+        return prefix + str;
+      }
+    }
+  }
+
+  function getNeighbors(val, is64 = true) {
+    if (!isFinite(val) || Number.isNaN(val)) return { prev: val, next: val, ulp: 0 };
+    if (is64) {
+      f64[0] = val;
+      const bits = u64[0];
+      const nextBits = bits + 1n;
+      const prevBits = bits > 0n ? bits - 1n : 0n;
+      const nextVal = bitsToDouble(nextBits);
+      const prevVal = bitsToDouble(prevBits);
+      return { prev: prevVal, next: nextVal, ulp: Math.abs(nextVal - val) };
+    } else {
+      f32[0] = val;
+      const bits = u32[0];
+      const nextBits = (bits + 1) >>> 0;
+      const prevBits = bits > 0 ? (bits - 1) >>> 0 : 0;
+      const nextVal = bitsToFloat(nextBits);
+      const prevVal = bitsToFloat(prevBits);
+      return { prev: prevVal, next: nextVal, ulp: Math.abs(nextVal - val) };
+    }
+  }
+
+  // Set precision mode
+  function setPrecision(prec) {
+    currentPrecision = prec;
+    document.getElementById("mode-64").classList.toggle("active", prec === 64);
+    document.getElementById("mode-32").classList.toggle("active", prec === 32);
+
+    if (prec === 64) {
+      document.getElementById("inspector-precision-label").innerText = "64-bit (1 sign, 11 exp, 52 mantissa)";
+      document.getElementById("legend-exp-label").innerText = "Exponent (11 bits, bias 1023)";
+      document.getElementById("legend-mant-label").innerText = "Mantissa / Significand (52 bits)";
+      document.getElementById("calc-precision-tag").innerText = "IEEE 754 binary64";
+    } else {
+      document.getElementById("inspector-precision-label").innerText = "32-bit (1 sign, 8 exp, 23 mantissa)";
+      document.getElementById("legend-exp-label").innerText = "Exponent (8 bits, bias 127)";
+      document.getElementById("legend-mant-label").innerText = "Mantissa / Significand (23 bits)";
+      document.getElementById("calc-precision-tag").innerText = "IEEE 754 binary32";
+    }
+
+    updateInspector();
+    updateCalculator();
+  }
+
+  function setInspectorValue(val) {
+    currentInspectorVal = val;
+    document.getElementById("inspect-input").value = val;
+    updateInspector();
+  }
+
+  function updateInspector() {
+    const is64 = currentPrecision === 64;
+    const totalBits = is64 ? 64 : 32;
+    const expBits = is64 ? 11 : 8;
+    const mantBits = is64 ? 52 : 23;
+    const bias = is64 ? 1023 : 127;
+
+    let bitsBig, sign, expRaw, mant;
+
+    if (is64) {
+      f64[0] = currentInspectorVal;
+      bitsBig = u64[0];
+      sign = Number(bitsBig >> 63n);
+      expRaw = Number((bitsBig >> 52n) & 0x7FFn);
+      mant = bitsBig & 0x000FFFFFFFFFFFFFn;
+    } else {
+      f32[0] = currentInspectorVal;
+      const b32 = u32[0];
+      bitsBig = BigInt(b32);
+      sign = (b32 >> 31) & 1;
+      expRaw = (b32 >> 23) & 0xFF;
+      mant = BigInt(b32 & 0x7FFFFF);
+    }
+
+    // Render Bit Buttons
+    const grid = document.getElementById("bits-grid");
+    grid.innerHTML = "";
+
+    for (let i = totalBits - 1; i >= 0; i--) {
+      const bitVal = Number((bitsBig >> BigInt(i)) & 1n);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bit-btn";
+      btn.setAttribute("data-val", bitVal);
+      btn.setAttribute("aria-label", `Bit ${i}: ${bitVal}`);
+
+      if (i === totalBits - 1) {
+        btn.classList.add("sign");
+      } else if (i >= mantBits) {
+        btn.classList.add("exp");
+      } else {
+        btn.classList.add("mant");
+      }
+
+      btn.innerHTML = `<span class="bit-val">${bitVal}</span><span class="bit-idx">${i}</span>`;
+      btn.onclick = () => toggleBit(i);
+      grid.appendChild(btn);
+    }
+
+    // Hex representation
+    let hexStr = bitsBig.toString(16);
+    const hexPad = is64 ? 16 : 8;
+    hexStr = "0x" + hexStr.padStart(hexPad, "0");
+    document.getElementById("hex-display").innerText = hexStr;
+
+    // Exact decimal value
+    const exactStr = getExactDecimal(currentInspectorVal, is64);
+    const exactEl = document.getElementById("exact-stored-val");
+
+    // Highlight rounding error digits if entered number is clean decimal
+    const intendedStr = String(currentInspectorVal);
+    if (exactStr.startsWith(intendedStr) && exactStr.length > intendedStr.length && !exactStr.includes("e")) {
+      const matched = exactStr.slice(0, intendedStr.length);
+      const errorRest = exactStr.slice(intendedStr.length);
+      exactEl.innerHTML = `${matched}<span class="error-part">${errorRest}</span>`;
+    } else {
+      exactEl.innerText = exactStr;
+    }
+
+    // Error calculation
+    const parsedIntended = parseFloat(document.getElementById("inspect-input").value);
+    const diff = currentInspectorVal - parsedIntended;
+    const diffEl = document.getElementById("error-display");
+    if (!isNaN(diff) && diff !== 0) {
+      diffEl.innerText = (diff > 0 ? "+" : "") + diff.toExponential(16);
+    } else if (diff === 0) {
+      diffEl.innerText = "0 (Exact representation)";
+      diffEl.style.color = "var(--success)";
+    } else {
+      diffEl.innerText = "N/A";
+    }
+
+    // Mathematical formula
+    let formulaStr = "";
+    if (expRaw === (is64 ? 2047 : 255)) {
+      formulaStr = mant === 0n ? (sign ? "-Infinity" : "+Infinity") : "NaN (Not a Number)";
+    } else if (expRaw === 0) {
+      if (mant === 0n) {
+        formulaStr = sign ? "-0.0" : "+0.0";
+      } else {
+        const subExp = 1 - bias - mantBits;
+        formulaStr = `(-1)^${sign} × 2^(${subExp}) × ${mant.toString()} (subnormal)`;
+      }
+    } else {
+      const actualExp = expRaw - bias;
+      const mantFrac = Number(mant) / Math.pow(2, mantBits);
+      formulaStr = `(-1)^${sign} × 2^(${expRaw} - ${bias} = ${actualExp}) × (1 + ${mantFrac})`;
+    }
+    document.getElementById("math-formula").innerText = formulaStr;
+
+    // ULP and neighbors
+    const neighbors = getNeighbors(currentInspectorVal, is64);
+    document.getElementById("ulp-display").innerText = neighbors.ulp.toExponential(16);
+    document.getElementById("neighbors-display").innerHTML =
+      `Prev: ${neighbors.prev}<br>Next: ${neighbors.next}`;
+  }
+
+  function toggleBit(bitIndex) {
+    const is64 = currentPrecision === 64;
+    if (is64) {
+      f64[0] = currentInspectorVal;
+      let bits = u64[0];
+      bits ^= (1n << BigInt(bitIndex));
+      currentInspectorVal = bitsToDouble(bits);
+    } else {
+      f32[0] = currentInspectorVal;
+      let bits = u32[0];
+      bits ^= (1 << bitIndex) >>> 0;
+      currentInspectorVal = bitsToFloat(bits);
+    }
+
+    document.getElementById("inspect-input").value = currentInspectorVal;
+    updateInspector();
+  }
+
+  function updateCalculator() {
+    const is64 = currentPrecision === 64;
+    const valA = parseFloat(document.getElementById("calc-a").value) || 0;
+    const valB = parseFloat(document.getElementById("calc-b").value) || 0;
+
+    let storedA, storedB, sum;
+    if (is64) {
+      storedA = valA;
+      storedB = valB;
+      sum = storedA + storedB;
+    } else {
+      f32[0] = valA; storedA = f32[0];
+      f32[0] = valB; storedB = f32[0];
+      f32[0] = storedA + storedB; sum = f32[0];
+    }
+
+    document.getElementById("calc-exact-a").innerText = getExactDecimal(storedA, is64);
+    document.getElementById("calc-exact-b").innerText = getExactDecimal(storedB, is64);
+    document.getElementById("calc-display-sum").innerText = is64 ? sum : sum.toPrecision(9);
+
+    const target03 = is64 ? 0.3 : (f32[0] = 0.3, f32[0]);
+    document.getElementById("calc-exact-03").innerText = getExactDecimal(target03, is64);
+
+    const isExactlyEqual = (sum === target03);
+    const statusEq = document.getElementById("calc-eq-status");
+    statusEq.innerText = isExactlyEqual ? "true" : "false";
+    statusEq.className = `status-badge ${isExactlyEqual ? "true" : "false"}`;
+
+    const eps = is64 ? Number.EPSILON : 1.1920929e-7;
+    const isEpsEqual = Math.abs(sum - target03) < eps;
+    const statusEps = document.getElementById("calc-eps-status");
+    statusEps.innerText = isEpsEqual ? "true" : "false";
+    statusEps.className = `status-badge ${isEpsEqual ? "true" : "false"}`;
+  }
+
+  // Live accumulator loop trap computation
+  function computeLoopTrap() {
+    let acc = 0;
+    for (let i = 0; i < 10; i++) {
+      acc += 0.1;
+    }
+    const isEq = (acc === 1.0);
+    document.getElementById("trap-loop-demo").innerHTML =
+      `0.1 + 0.1 + ... (10 times) = <strong>${acc}</strong> (total === 1.0 is <strong>${isEq}</strong>)`;
+  }
+
+  // Attach event listeners
+  document.getElementById("inspect-input").addEventListener("input", (e) => {
+    const val = parseFloat(e.target.value);
+    if (!isNaN(val)) {
+      currentInspectorVal = val;
+      updateInspector();
+    }
+  });
+
+  document.getElementById("calc-a").addEventListener("input", updateCalculator);
+  document.getElementById("calc-b").addEventListener("input", updateCalculator);
+
+  // Initialize on load
+  updateInspector();
+  updateCalculator();
+  computeLoopTrap();
+</script>
+
+</body>
+</html>
