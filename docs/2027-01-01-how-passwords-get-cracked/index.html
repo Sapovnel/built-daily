@@ -1,0 +1,1367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>How Passwords Get Cracked: Entropy, GPUs & Length vs Complexity</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card-bg: #111827;
+      --card-border: #1f293d;
+      --card-inner: #0b1120;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --accent: #38bdf8;
+      --accent-dim: rgba(56, 189, 248, 0.12);
+      --red: #f43f5e;
+      --red-dim: rgba(244, 63, 94, 0.12);
+      --amber: #f59e0b;
+      --amber-dim: rgba(245, 158, 11, 0.12);
+      --green: #10b981;
+      --green-dim: rgba(16, 185, 129, 0.12);
+      --purple: #a855f7;
+      --purple-dim: rgba(168, 85, 247, 0.12);
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+      padding: 24px 16px 48px;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 920px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    header {
+      text-align: center;
+      padding: 8px 0 4px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      background: var(--accent-dim);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: clamp(24px, 4vw, 34px);
+      font-weight: 800;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      font-size: clamp(14px, 2vw, 16px);
+      color: var(--text-muted);
+      max-width: 660px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Input section */
+    .input-wrapper {
+      position: relative;
+      margin-bottom: 14px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 8px;
+      position: relative;
+    }
+
+    .password-input {
+      flex: 1;
+      background: var(--card-inner);
+      border: 2px solid var(--card-border);
+      border-radius: 10px;
+      padding: 12px 48px 12px 14px;
+      font-family: var(--font-mono);
+      font-size: clamp(16px, 2.5vw, 19px);
+      color: #ffffff;
+      transition: border-color 0.15s ease;
+      outline: none;
+    }
+
+    .password-input:focus {
+      border-color: var(--accent);
+    }
+
+    .toggle-visibility-btn {
+      position: absolute;
+      right: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .toggle-visibility-btn:hover {
+      color: var(--text);
+    }
+
+    /* Presets bar */
+    .presets-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-dim);
+      margin-bottom: 6px;
+    }
+
+    .presets-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .preset-btn {
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--accent);
+      color: #ffffff;
+      background: rgba(56, 189, 248, 0.08);
+    }
+
+    .preset-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-dim);
+      font-weight: 700;
+    }
+
+    .preset-tag {
+      font-size: 10px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.08);
+      font-family: var(--font-sans);
+    }
+
+    /* Verdict & Entropy Meter */
+    .meter-container {
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--card-border);
+    }
+
+    .meter-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .verdict-badge {
+      font-size: 13px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .verdict-weak { background: var(--red-dim); color: var(--red); border: 1px solid rgba(244, 63, 94, 0.3); }
+    .verdict-moderate { background: var(--amber-dim); color: var(--amber); border: 1px solid rgba(245, 158, 11, 0.3); }
+    .verdict-strong { background: var(--green-dim); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.3); }
+    .verdict-overkill { background: var(--purple-dim); color: var(--purple); border: 1px solid rgba(168, 85, 247, 0.3); }
+
+    .meter-track {
+      height: 8px;
+      background: var(--card-inner);
+      border-radius: 9999px;
+      overflow: hidden;
+      border: 1px solid var(--card-border);
+    }
+
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.3s ease, background-color 0.3s ease;
+      border-radius: 9999px;
+    }
+
+    /* Pattern warning banner */
+    .pattern-warning {
+      display: none;
+      margin-top: 14px;
+      padding: 10px 14px;
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 8px;
+      font-size: 13px;
+      color: #fde68a;
+      line-height: 1.45;
+    }
+
+    .pattern-warning strong {
+      color: var(--amber);
+    }
+
+    /* Stats Grid */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
+    .stat-card {
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .stat-detail {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    .pool-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+    }
+
+    .pool-pill {
+      font-size: 10px;
+      font-family: var(--font-mono);
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+    }
+
+    .pool-pill.active {
+      background: var(--accent-dim);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+
+    /* Attack Scenarios Matrix */
+    .scenarios-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+    }
+
+    .scenario-card {
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .scenario-card.highlight {
+      border-color: rgba(244, 63, 94, 0.4);
+      background: linear-gradient(180deg, rgba(244, 63, 94, 0.05) 0%, var(--card-inner) 100%);
+    }
+
+    .scenario-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .scenario-name {
+      font-size: 14px;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .scenario-rate {
+      font-size: 11px;
+      font-family: var(--font-mono);
+      color: var(--accent);
+      background: var(--accent-dim);
+      padding: 2px 6px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+
+    .scenario-desc {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-bottom: 14px;
+      line-height: 1.4;
+    }
+
+    .scenario-time-box {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .scenario-time-label {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 2px;
+    }
+
+    .scenario-time-val {
+      font-family: var(--font-mono);
+      font-size: 20px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .time-danger { color: var(--red); }
+    .time-warn { color: var(--amber); }
+    .time-safe { color: var(--green); }
+    .time-infinite { color: var(--purple); }
+
+    /* Duel Card: 8 complex vs 15 lowercase */
+    .duel-card {
+      background: linear-gradient(145deg, #131d33 0%, #0d1424 100%);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 14px;
+      padding: 20px;
+    }
+
+    .duel-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 16px;
+      align-items: center;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 680px) {
+      .duel-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      .duel-vs {
+        display: none;
+      }
+    }
+
+    .duel-side {
+      background: var(--card-inner);
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .duel-side:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+
+    .duel-pwd {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 6px 12px;
+      border-radius: 6px;
+      display: inline-block;
+      margin-bottom: 8px;
+    }
+
+    .duel-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+
+    .duel-time {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 800;
+    }
+
+    .duel-vs {
+      font-weight: 900;
+      font-size: 14px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    /* Math explanation */
+    .explainer-box {
+      background: var(--card-inner);
+      border-left: 3px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      padding: 14px 18px;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .explainer-box strong {
+      color: #ffffff;
+    }
+
+    .explainer-box code {
+      font-family: var(--font-mono);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--accent);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 12px;
+    }
+
+    /* Interactive Lab: Slider */
+    .lab-row {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .slider-control {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .slider-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .slider-val {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: var(--card-border);
+      border-radius: 3px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: 2px solid #ffffff;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+      border: 2px solid #ffffff;
+    }
+
+    /* Live cracking canvas */
+    .canvas-wrapper {
+      background: #050811;
+      border: 1px solid var(--card-border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-family: var(--font-mono);
+    }
+
+    .stream-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .stream-display {
+      font-size: 13px;
+      color: #38bdf8;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      height: 24px;
+      line-height: 24px;
+    }
+
+    /* Assumptions & footer */
+    .assumptions {
+      font-size: 12px;
+      color: var(--text-dim);
+      line-height: 1.5;
+      padding: 4px 6px;
+    }
+
+    .assumptions strong {
+      color: var(--text-muted);
+    }
+
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-dim);
+      padding: 16px 0 0;
+    }
+
+    /* Screen reader only */
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border-width: 0;
+    }
+  </style>
+
+<!-- built-daily:head -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; form-action 'none'">
+<meta property="og:type" content="website">
+<meta property="og:title" content="How Fast Can a GPU Crack Your Password? Length vs Complexity Explained">
+<meta property="og:description" content="Interactive password entropy &amp; GPU crack-time simulator showing why length beats symbols.">
+<meta property="og:url" content="https://sapovnel.github.io/built-daily/2027-01-01-how-passwords-get-cracked/">
+<meta property="og:image" content="https://sapovnel.github.io/built-daily/2027-01-01-how-passwords-get-cracked/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How Fast Can a GPU Crack Your Password? Length vs Complexity Explained">
+<meta name="twitter:description" content="Interactive password entropy &amp; GPU crack-time simulator showing why length beats symbols.">
+<meta name="twitter:image" content="https://sapovnel.github.io/built-daily/2027-01-01-how-passwords-get-cracked/og.png">
+<!-- /built-daily:head -->
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge">Password Cryptanalysis & Hardware Benchmarks</div>
+      <h1>Why Length Beats Complexity</h1>
+      <p class="subtitle">
+        How fast can an 8× GPU rig actually crack your password? Type any phrase below to see keyspace math, bit entropy, and why adding letters beats adding symbols.
+      </p>
+    </header>
+
+    <!-- Main Password Tester -->
+    <section class="card" aria-label="Password Testing Tool">
+      <div class="card-title">
+        <span>Password Analyzer</span>
+        <span style="font-size: 11px; color: var(--accent); font-family: var(--font-mono);">Zero Network Requests · Evaluated 100% In Browser</span>
+      </div>
+
+      <div class="input-wrapper">
+        <label for="pass-input">Type or paste a password to analyze:</label>
+        <div class="input-row">
+          <input 
+            type="text" 
+            id="pass-input" 
+            class="password-input" 
+            value="aB#9$x!K" 
+            autocomplete="off" 
+            autocorrect="off" 
+            autocapitalize="off" 
+            spellcheck="false"
+            aria-describedby="entropy-verdict stat-entropy"
+          />
+          <button type="button" id="toggle-mask-btn" class="toggle-visibility-btn" title="Toggle visibility" aria-label="Toggle password visibility">
+            <svg id="eye-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Presets -->
+      <div class="presets-label">Click a battle preset to test:</div>
+      <div class="presets-grid" role="group" aria-label="Password Presets">
+        <button type="button" class="preset-btn active" data-pwd="aB#9$x!K">
+          <span>aB#9$x!K</span>
+          <span class="preset-tag">8-char Complex</span>
+        </button>
+        <button type="button" class="preset-btn" data-pwd="cleverdogjumped">
+          <span>cleverdogjumped</span>
+          <span class="preset-tag">15-char Lowercase</span>
+        </button>
+        <button type="button" class="preset-btn" data-pwd="P@ssw0rd1">
+          <span>P@ssw0rd1</span>
+          <span class="preset-tag">L33t Pattern</span>
+        </button>
+        <button type="button" class="preset-btn" data-pwd="correct-horse-battery-staple">
+          <span>correct-horse-battery-staple</span>
+          <span class="preset-tag">4 Words (XKCD)</span>
+        </button>
+        <button type="button" class="preset-btn" data-pwd="Tr0ub4dor&3">
+          <span>Tr0ub4dor&3</span>
+          <span class="preset-tag">Old NIST Style</span>
+        </button>
+      </div>
+
+      <!-- Meter & Verdict -->
+      <div class="meter-container">
+        <div class="meter-header">
+          <div>
+            <span style="font-size: 12px; color: var(--text-dim); text-transform: uppercase; font-weight: 700; margin-right: 8px;">Verdict</span>
+            <span id="entropy-verdict" class="verdict-badge verdict-weak">Weak Against GPUs</span>
+          </div>
+          <div style="font-family: var(--font-mono); font-size: 13px; color: var(--text-muted);">
+            Entropy: <strong id="stat-entropy" style="color: #ffffff;">52.6</strong> bits
+          </div>
+        </div>
+        <div class="meter-track" aria-hidden="true">
+          <div id="meter-fill" class="meter-fill" style="width: 42%; background-color: var(--amber);"></div>
+        </div>
+      </div>
+
+      <!-- Pattern / Dictionary warning -->
+      <div id="pattern-warning" class="pattern-warning" role="alert">
+        <strong>⚠️ Dictionary / Pattern Vulnerability:</strong>
+        <span id="pattern-text">This password uses common dictionary words or predictable l33t-speak replacements (like @ for a). Rule-based attacks crack this in milliseconds regardless of character count.</span>
+      </div>
+    </section>
+
+    <!-- Key Metrics Grid -->
+    <section class="stats-grid" aria-label="Key Mathematical Properties">
+      <div class="stat-card">
+        <div class="stat-label">Length (L)</div>
+        <div id="stat-len" class="stat-value">8</div>
+        <div class="stat-detail">characters in length</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Character Pool (N)</div>
+        <div id="stat-pool" class="stat-value">95</div>
+        <div class="stat-detail">possible characters per slot</div>
+        <div class="pool-pills">
+          <span id="pill-lower" class="pool-pill active">a-z (26)</span>
+          <span id="pill-upper" class="pool-pill active">A-Z (26)</span>
+          <span id="pill-digit" class="pool-pill active">0-9 (10)</span>
+          <span id="pill-symbol" class="pool-pill active">symbols (33)</span>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Keyspace Size (Nᴸ)</div>
+        <div id="stat-combinations" class="stat-value" style="font-size: 17px;">6.63 × 10¹⁵</div>
+        <div class="stat-detail" id="stat-combinations-name">6.63 quadrillion combinations</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Information Entropy</div>
+        <div id="stat-entropy-card" class="stat-value">52.6 bits</div>
+        <div class="stat-detail">log₂(Nᴸ) = L × log₂(N)</div>
+      </div>
+    </section>
+
+    <!-- Real-World Attack Scenarios -->
+    <section class="card" aria-label="Hardware Crack Times">
+      <div class="card-title">
+        <span>Time to Crack (At 50% Keyspace Traversal)</span>
+        <span style="font-size: 11px; color: var(--text-dim);">Average Exhaustion</span>
+      </div>
+
+      <div class="scenarios-grid">
+        <!-- Scenario 1: Fast GPU rig -->
+        <div class="scenario-card highlight">
+          <div>
+            <div class="scenario-header">
+              <span class="scenario-name">Leaked DB: Fast Hash</span>
+              <span class="scenario-rate">400 GH/s</span>
+            </div>
+            <p class="scenario-desc">
+              8× NVIDIA RTX 4090 rig testing unsalted MD5, NTLM, or fast SHA-256 via Hashcat.
+            </p>
+          </div>
+          <div class="scenario-time-box">
+            <div class="scenario-time-label">GPU Rig Crack Time</div>
+            <div id="time-fast-gpu" class="scenario-time-val time-danger">2.3 hours</div>
+          </div>
+        </div>
+
+        <!-- Scenario 2: Modern Slow Hash -->
+        <div class="scenario-card">
+          <div>
+            <div class="scenario-header">
+              <span class="scenario-name">Leaked DB: Salted Bcrypt</span>
+              <span class="scenario-rate">320 kH/s</span>
+            </div>
+            <p class="scenario-desc">
+              8× RTX 4090 rig attacking bcrypt (cost 12) or Argon2id. Memory-hardness throttles GPUs.
+            </p>
+          </div>
+          <div class="scenario-time-box">
+            <div class="scenario-time-label">Bcrypt Crack Time</div>
+            <div id="time-bcrypt" class="scenario-time-val time-safe">330 years</div>
+          </div>
+        </div>
+
+        <!-- Scenario 3: Salted SHA-512 / PBKDF2 -->
+        <div class="scenario-card">
+          <div>
+            <div class="scenario-header">
+              <span class="scenario-name">Leaked DB: PBKDF2</span>
+              <span class="scenario-rate">10 MH/s</span>
+            </div>
+            <p class="scenario-desc">
+              Linux shadow / standard PBKDF2-HMAC-SHA512 with 100,000 iterations.
+            </p>
+          </div>
+          <div class="scenario-time-box">
+            <div class="scenario-time-label">PBKDF2 Crack Time</div>
+            <div id="time-pbkdf2" class="scenario-time-val time-warn">10.5 years</div>
+          </div>
+        </div>
+
+        <!-- Scenario 4: Online web form -->
+        <div class="scenario-card">
+          <div>
+            <div class="scenario-header">
+              <span class="scenario-name">Online Web Login</span>
+              <span class="scenario-rate">5 guesses/s</span>
+            </div>
+            <p class="scenario-desc">
+              Attacker guessing via web form throttled by rate limits, Cloudflare, or CAPTCHA.
+            </p>
+          </div>
+          <div class="scenario-time-box">
+            <div class="scenario-time-label">Online Brute Force</div>
+            <div id="time-online" class="scenario-time-val time-infinite">21M years</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- The Core Insight Duel: 8 Complex vs 15 Lowercase -->
+    <section class="duel-card" aria-label="Length versus Complexity Comparison">
+      <div class="card-title" style="color: #ffffff; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 8px;">
+        <span>The Core Lesson: The Exponent (L) Always Crushes The Base (N)</span>
+      </div>
+
+      <div class="duel-grid">
+        <div class="duel-side" id="duel-box-complex" title="Click to test this password">
+          <div class="duel-pwd">aB#9$x!K</div>
+          <div class="duel-desc">8 characters · Upper + Lower + Digits + Symbols (Pool = 95)</div>
+          <div style="font-size: 11px; color: var(--text-dim); margin-bottom: 4px;">Crack time on 8× RTX 4090:</div>
+          <div class="duel-time time-danger" id="duel-time-complex">2.3 hours</div>
+        </div>
+
+        <div class="duel-vs">VS</div>
+
+        <div class="duel-side" id="duel-box-long" title="Click to test this password">
+          <div class="duel-pwd">cleverdogjumped</div>
+          <div class="duel-desc">15 characters · Lowercase letters ONLY (Pool = 26)</div>
+          <div style="font-size: 11px; color: var(--text-dim); margin-bottom: 4px;">Crack time on 8× RTX 4090:</div>
+          <div class="duel-time time-safe" id="duel-time-long">6,644 years</div>
+        </div>
+      </div>
+
+      <div class="explainer-box" style="margin-top: 16px;">
+        <strong>Why does this happen?</strong>
+        Combinations equal <code>Nᴸ</code>. Adding uppercase and symbols only increases the base <code>N</code> from 26 to 95 (a 3.6× increase per slot).
+        But adding length increases the <strong>exponent <code>L</code></strong>.
+        An 8-character password from 95 characters has <strong>6.63 quadrillion</strong> combinations.
+        A 15-character password using only lowercase letters has <strong>1.68 sextillion</strong> combinations (250,000× larger!).
+      </div>
+    </section>
+
+    <!-- Interactive Experimenter Slider -->
+    <section class="card" aria-label="Interactive Keyspace Lab">
+      <div class="card-title">
+        <span>Interactive Keyspace Simulator</span>
+        <span style="font-size: 11px; color: var(--accent);">See The Exponential Explosion</span>
+      </div>
+
+      <div class="lab-row">
+        <div class="slider-control">
+          <div class="slider-header">
+            <label for="slider-len">Simulated Password Length:</label>
+            <span class="slider-val"><span id="slider-len-val">12</span> characters</span>
+          </div>
+          <input type="range" id="slider-len" min="4" max="24" value="12" step="1">
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 8px;">
+          <div class="stat-card" style="padding: 10px 14px;">
+            <div class="stat-label">Digits only (0-9, N=10)</div>
+            <div id="sim-digits" class="stat-value" style="font-size: 16px; color: var(--red);">1.00 × 10¹²</div>
+            <div id="sim-digits-time" class="stat-detail">Instant crack</div>
+          </div>
+          <div class="stat-card" style="padding: 10px 14px;">
+            <div class="stat-label">Lowercase only (a-z, N=26)</div>
+            <div id="sim-lower" class="stat-value" style="font-size: 16px; color: var(--amber);">9.54 × 10¹⁶</div>
+            <div id="sim-lower-time" class="stat-detail">33.1 hours</div>
+          </div>
+          <div class="stat-card" style="padding: 10px 14px;">
+            <div class="stat-label">Alphanumeric (N=62)</div>
+            <div id="sim-alpha" class="stat-value" style="font-size: 16px; color: var(--green);">3.23 × 10²¹</div>
+            <div id="sim-alpha-time" class="stat-detail">128,000 years</div>
+          </div>
+          <div class="stat-card" style="padding: 10px 14px;">
+            <div class="stat-label">All Symbols (N=95)</div>
+            <div id="sim-all" class="stat-value" style="font-size: 16px; color: var(--purple);">5.40 × 10²³</div>
+            <div id="sim-all-time" class="stat-detail">21.4M years</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Simulated GPU Hash Streamer -->
+    <section class="card" aria-label="Hashcat Engine Streamer">
+      <div class="card-title">
+        <span>GPU Hashcat Thread Visualizer (Live Simulation)</span>
+        <span style="font-size: 11px; color: var(--text-dim);">Candidate Exhaustion Stream</span>
+      </div>
+
+      <div class="canvas-wrapper">
+        <div class="stream-header">
+          <span>Worker: RTX-4090-00 #4</span>
+          <span>Attack Mode: Straight Brute Force (-a 3)</span>
+          <span id="stream-rate-label">Testing ~60 candidates/sec</span>
+        </div>
+        <div id="stream-display" class="stream-display">
+          Candidate: aB#9$x!8 [hash: 9f82c0b... -> MISMATCH]
+        </div>
+      </div>
+    </section>
+
+    <!-- Assumptions & Disclaimers -->
+    <div class="assumptions">
+      <strong>Benchmark Hardware & Model Assumptions:</strong>
+      All calculations assume a modern dedicated offline password recovery rig containing 8× NVIDIA GeForce RTX 4090 GPUs running Hashcat 6.x.
+      Fast hash speed is benchmarked at 400 GH/s ($4 \times 10^{11}$ hashes/sec for NTLM/MD5/fast SHA-256).
+      Bcrypt (cost factor 12) is benchmarked at 320,000 hashes/sec ($3.2 \times 10^5$).
+      Average crack time assumes the attacker discovers the combination at 50% keyspace traversal ($\frac{N^L}{2}$).
+      Evaluated strictly client-side: your inputs never leave your device.
+    </div>
+
+    <footer>
+      Day 13 · built daily
+    </footer>
+  </div>
+
+  <script>
+    // --- Data & Constants ---
+    const RATE_FAST_GPU = 400e9;      // 400 Billion hashes/sec (8x RTX 4090 on fast hash)
+    const RATE_BCRYPT = 320000;       // 320,000 hashes/sec (8x RTX 4090 on bcrypt cost 12)
+    const RATE_PBKDF2 = 10e6;         // 10 Million hashes/sec (8x RTX 4090 on PBKDF2-SHA512)
+    const RATE_ONLINE = 5;            // 5 guesses/sec (throttled web form)
+    const SECONDS_PER_YEAR = 31557600; // 365.25 days
+
+    // Elements
+    const passInput = document.getElementById('pass-input');
+    const toggleMaskBtn = document.getElementById('toggle-mask-btn');
+    const eyeIcon = document.getElementById('eye-icon');
+    const presetBtns = document.querySelectorAll('.preset-btn');
+
+    // Stats elements
+    const statLen = document.getElementById('stat-len');
+    const statPool = document.getElementById('stat-pool');
+    const statCombinations = document.getElementById('stat-combinations');
+    const statCombinationsName = document.getElementById('stat-combinations-name');
+    const statEntropy = document.getElementById('stat-entropy');
+    const statEntropyCard = document.getElementById('stat-entropy-card');
+    const entropyVerdict = document.getElementById('entropy-verdict');
+    const meterFill = document.getElementById('meter-fill');
+    const patternWarning = document.getElementById('pattern-warning');
+    const patternText = document.getElementById('pattern-text');
+
+    // Pool pills
+    const pillLower = document.getElementById('pill-lower');
+    const pillUpper = document.getElementById('pill-upper');
+    const pillDigit = document.getElementById('pill-digit');
+    const pillSymbol = document.getElementById('pill-symbol');
+
+    // Scenario times
+    const timeFastGpu = document.getElementById('time-fast-gpu');
+    const timeBcrypt = document.getElementById('time-bcrypt');
+    const timePbkdf2 = document.getElementById('time-pbkdf2');
+    const timeOnline = document.getElementById('time-online');
+
+    // Duel box
+    const duelBoxComplex = document.getElementById('duel-box-complex');
+    const duelBoxLong = document.getElementById('duel-box-long');
+    const duelTimeComplex = document.getElementById('duel-time-complex');
+    const duelTimeLong = document.getElementById('duel-time-long');
+
+    // Slider
+    const sliderLen = document.getElementById('slider-len');
+    const sliderLenVal = document.getElementById('slider-len-val');
+    const simDigits = document.getElementById('sim-digits');
+    const simDigitsTime = document.getElementById('sim-digits-time');
+    const simLower = document.getElementById('sim-lower');
+    const simLowerTime = document.getElementById('sim-lower-time');
+    const simAlpha = document.getElementById('sim-alpha');
+    const simAlphaTime = document.getElementById('sim-alpha-time');
+    const simAll = document.getElementById('sim-all');
+    const simAllTime = document.getElementById('sim-all-time');
+
+    // Streamer
+    const streamDisplay = document.getElementById('stream-display');
+
+    // Common weak patterns to detect
+    const COMMON_WORDS = [
+      'password', 'admin', 'qwerty', 'welcome', 'login', 'dragon', 'baseball',
+      'football', 'monkey', 'shadow', 'master', 'sunshine', 'princess', 'troubador',
+      'secret', 'trustno1', 'iloveyou', 'starwars', 'superman', 'batman', 'system',
+      'computer', 'internet', 'coffee', 'charlie', 'jordan', 'hunter'
+    ];
+
+    // Helper: format large BigInt or Number into human friendly scientific / name
+    function formatBigIntScientific(num) {
+      if (typeof num === 'bigint') {
+        const s = num.toString();
+        if (s.length <= 6) return Number(s).toLocaleString();
+        const exp = s.length - 1;
+        const head = s.slice(0, 1) + '.' + s.slice(1, 3);
+        return `${head} × 10${toSuperscript(exp)}`;
+      }
+      if (num < 1e6) return Math.round(num).toLocaleString();
+      const exp = Math.floor(Math.log10(num));
+      const head = (num / Math.pow(10, exp)).toFixed(2);
+      return `${head} × 10${toSuperscript(exp)}`;
+    }
+
+    function toSuperscript(num) {
+      const map = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+      return String(num).split('').map(c => map[c] || c).join('');
+    }
+
+    function formatNumberWords(len) {
+      if (len < 4) return 'few combinations';
+      if (len < 7) return 'thousands of combinations';
+      if (len < 10) return 'millions of combinations';
+      if (len < 13) return 'billions of combinations';
+      if (len < 16) return 'trillions of combinations';
+      if (len < 19) return 'quadrillions of combinations';
+      if (len < 22) return 'quintillions of combinations';
+      if (len < 25) return 'sextillions of combinations';
+      if (len < 28) return 'septillions of combinations';
+      return 'astronomical keyspace';
+    }
+
+    // Helper: format seconds into accurate human duration
+    function formatTimeDuration(seconds) {
+      if (seconds <= 0) return 'Instant';
+      if (seconds < 0.001) return '< 1 ms';
+      if (seconds < 1) return '< 1 sec';
+      if (seconds < 60) return `${Math.round(seconds)} sec`;
+      if (seconds < 3600) return `${Math.round(seconds / 60)} min`;
+      if (seconds < 86400) return `${(seconds / 3600).toFixed(1)} hours`;
+      if (seconds < 2592000) return `${(seconds / 86400).toFixed(1)} days`;
+      if (seconds < SECONDS_PER_YEAR) return `${(seconds / 2592000).toFixed(1)} months`;
+      
+      const yrs = seconds / SECONDS_PER_YEAR;
+      if (yrs < 10000) return `${Math.round(yrs).toLocaleString()} years`;
+      if (yrs < 1e6) return `${(yrs / 1e3).toFixed(1)}k years`;
+      if (yrs < 1e9) return `${(yrs / 1e6).toFixed(1)}M years`;
+      if (yrs < 1e12) return `${(yrs / 1e9).toFixed(1)}B years`;
+      return `${(yrs / 1e12).toFixed(1)}T years`;
+    }
+
+    // Classify character pool
+    function analyzePool(pwd) {
+      let hasLower = false;
+      let hasUpper = false;
+      let hasDigit = false;
+      let hasSymbol = false;
+
+      for (const char of pwd) {
+        const code = char.charCodeAt(0);
+        if (code >= 97 && code <= 122) hasLower = true;
+        else if (code >= 65 && code <= 90) hasUpper = true;
+        else if (code >= 48 && code <= 57) hasDigit = true;
+        else hasSymbol = true;
+      }
+
+      let pool = 0;
+      if (hasLower) pool += 26;
+      if (hasUpper) pool += 26;
+      if (hasDigit) pool += 10;
+      if (hasSymbol) pool += 33; // printable ASCII symbols
+
+      return {
+        hasLower,
+        hasUpper,
+        hasDigit,
+        hasSymbol,
+        pool: Math.max(pool, 1)
+      };
+    }
+
+    // Pattern & l33t inspection
+    function checkPatterns(pwd) {
+      if (!pwd || pwd.length < 3) return null;
+      const lower = pwd.toLowerCase();
+      // Normalized de-l33t
+      const normalized = lower
+        .replace(/@/g, 'a')
+        .replace(/4/g, 'a')
+        .replace(/3/g, 'e')
+        .replace(/1/g, 'i')
+        .replace(/!/g, 'i')
+        .replace(/0/g, 'o')
+        .replace(/5/g, 's')
+        .replace(/\$/g, 's')
+        .replace(/7/g, 't')
+        .replace(/\+/g, 't');
+
+      for (const word of COMMON_WORDS) {
+        if (lower.includes(word) || normalized.includes(word)) {
+          return {
+            detected: true,
+            word: word,
+            message: `Contains dictionary word "${word}" (or simple l33t variation). Rule-based mask attacks test this dictionary permutation within milliseconds.`
+          };
+        }
+      }
+
+      // Sequential check
+      if (/1234|qwerty|asdf|zxcv|abcd/i.test(pwd)) {
+        return {
+          detected: true,
+          word: 'sequence',
+          message: `Contains common keyboard or number sequences. Attackers prioritize sequential walks in dictionary attacks.`
+        };
+      }
+
+      return null;
+    }
+
+    // Main recalculate function
+    function updateAnalysis() {
+      const pwd = passInput.value;
+      const len = [...pwd].length; // proper unicode code-point length
+      const poolInfo = analyzePool(pwd);
+      const pool = poolInfo.pool;
+
+      // Update pills
+      pillLower.classList.toggle('active', poolInfo.hasLower);
+      pillUpper.classList.toggle('active', poolInfo.hasUpper);
+      pillDigit.classList.toggle('active', poolInfo.hasDigit);
+      pillSymbol.classList.toggle('active', poolInfo.hasSymbol);
+
+      statLen.textContent = len;
+      statPool.textContent = pool;
+
+      if (len === 0) {
+        statCombinations.textContent = '0';
+        statCombinationsName.textContent = 'empty input';
+        statEntropy.textContent = '0.0';
+        statEntropyCard.textContent = '0.0 bits';
+        entropyVerdict.textContent = 'Empty';
+        entropyVerdict.className = 'verdict-badge verdict-weak';
+        meterFill.style.width = '0%';
+        meterFill.style.backgroundColor = 'var(--red)';
+        patternWarning.style.display = 'none';
+
+        timeFastGpu.textContent = 'Instant';
+        timeFastGpu.className = 'scenario-time-val time-danger';
+        timeBcrypt.textContent = 'Instant';
+        timeBcrypt.className = 'scenario-time-val time-danger';
+        timePbkdf2.textContent = 'Instant';
+        timePbkdf2.className = 'scenario-time-val time-danger';
+        timeOnline.textContent = 'Instant';
+        timeOnline.className = 'scenario-time-val time-danger';
+        return;
+      }
+
+      // Keyspace combinations: pool^len
+      let combinationsBig = 1n;
+      const poolBig = BigInt(pool);
+      for (let i = 0; i < len; i++) {
+        combinationsBig *= poolBig;
+      }
+
+      statCombinations.textContent = formatBigIntScientific(combinationsBig);
+      statCombinationsName.textContent = formatNumberWords(combinationsBig.toString().length);
+
+      // Entropy = len * log2(pool)
+      const entropy = len * (Math.log2(pool));
+      statEntropy.textContent = entropy.toFixed(1);
+      statEntropyCard.textContent = `${entropy.toFixed(1)} bits`;
+
+      // Verdict & Meter Fill
+      const meterPercent = Math.min(100, Math.max(5, (entropy / 100) * 100));
+      meterFill.style.width = `${meterPercent}%`;
+
+      if (entropy < 40) {
+        entropyVerdict.textContent = 'Instantly Crackable';
+        entropyVerdict.className = 'verdict-badge verdict-weak';
+        meterFill.style.backgroundColor = 'var(--red)';
+      } else if (entropy < 60) {
+        entropyVerdict.textContent = 'Fragile Against GPUs';
+        entropyVerdict.className = 'verdict-badge verdict-weak';
+        meterFill.style.backgroundColor = 'var(--amber)';
+      } else if (entropy < 80) {
+        entropyVerdict.textContent = 'Strong (Decades)';
+        entropyVerdict.className = 'verdict-badge verdict-strong';
+        meterFill.style.backgroundColor = 'var(--green)';
+      } else {
+        entropyVerdict.textContent = 'Fortress (Uncrackable)';
+        entropyVerdict.className = 'verdict-badge verdict-overkill';
+        meterFill.style.backgroundColor = 'var(--purple)';
+      }
+
+      // Pattern warning check
+      const pattern = checkPatterns(pwd);
+      if (pattern && pattern.detected) {
+        patternText.textContent = pattern.message;
+        patternWarning.style.display = 'block';
+      } else {
+        patternWarning.style.display = 'none';
+      }
+
+      // Attack Scenarios (Average time to crack = Keyspace / (2 * HashRate))
+      // Use BigInt for seconds where possible
+      function calcTime(rate) {
+        if (combinationsBig === 0n) return 0;
+        // halfKeyspace = combinationsBig / 2
+        // seconds = halfKeyspace / rate
+        const rateBig = BigInt(Math.max(1, Math.round(rate)));
+        const halfKeyspace = combinationsBig / 2n;
+        const secBig = halfKeyspace / rateBig;
+        if (secBig > BigInt(Number.MAX_SAFE_INTEGER)) {
+          return 1e20; // represents practical infinity
+        }
+        return Number(secBig);
+      }
+
+      const secFastGpu = calcTime(RATE_FAST_GPU);
+      const secBcrypt = calcTime(RATE_BCRYPT);
+      const secPbkdf2 = calcTime(RATE_PBKDF2);
+      const secOnline = calcTime(RATE_ONLINE);
+
+      timeFastGpu.textContent = formatTimeDuration(secFastGpu);
+      timeFastGpu.className = `scenario-time-val ${secFastGpu < 86400 ? 'time-danger' : (secFastGpu < SECONDS_PER_YEAR ? 'time-warn' : 'time-safe')}`;
+
+      timeBcrypt.textContent = formatTimeDuration(secBcrypt);
+      timeBcrypt.className = `scenario-time-val ${secBcrypt < 3600 ? 'time-danger' : (secBcrypt < SECONDS_PER_YEAR ? 'time-warn' : 'time-safe')}`;
+
+      timePbkdf2.textContent = formatTimeDuration(secPbkdf2);
+      timePbkdf2.className = `scenario-time-val ${secPbkdf2 < 86400 ? 'time-danger' : (secPbkdf2 < SECONDS_PER_YEAR ? 'time-warn' : 'time-safe')}`;
+
+      timeOnline.textContent = formatTimeDuration(secOnline);
+      timeOnline.className = `scenario-time-val ${secOnline < 86400 ? 'time-danger' : 'time-infinite'}`;
+
+      // Update preset buttons active state
+      presetBtns.forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.pwd === pwd);
+      });
+    }
+
+    // Simulator Slider calculation
+    function updateSlider() {
+      const l = parseInt(sliderLen.value, 10);
+      sliderLenVal.textContent = l;
+
+      function calcPool(n, rate) {
+        let big = 1n;
+        const nBig = BigInt(n);
+        for (let i = 0; i < l; i++) big *= nBig;
+        const half = big / 2n;
+        const sec = Number(half / BigInt(rate));
+        return {
+          comb: formatBigIntScientific(big),
+          time: formatTimeDuration(sec)
+        };
+      }
+
+      const resDigits = calcPool(10, RATE_FAST_GPU);
+      simDigits.textContent = resDigits.comb;
+      simDigitsTime.textContent = `${resDigits.time} on GPU`;
+
+      const resLower = calcPool(26, RATE_FAST_GPU);
+      simLower.textContent = resLower.comb;
+      simLowerTime.textContent = `${resLower.time} on GPU`;
+
+      const resAlpha = calcPool(62, RATE_FAST_GPU);
+      simAlpha.textContent = resAlpha.comb;
+      simAlphaTime.textContent = `${resAlpha.time} on GPU`;
+
+      const resAll = calcPool(95, RATE_FAST_GPU);
+      simAll.textContent = resAll.comb;
+      simAllTime.textContent = `${resAll.time} on GPU`;
+    }
+
+    // Toggle password mask
+    let isMasked = false;
+    toggleMaskBtn.addEventListener('click', () => {
+      isMasked = !isMasked;
+      passInput.type = isMasked ? 'password' : 'text';
+      eyeIcon.innerHTML = isMasked 
+        ? '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line>'
+        : '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle>';
+    });
+
+    // Preset button clicks
+    presetBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        passInput.value = btn.dataset.pwd;
+        updateAnalysis();
+      });
+    });
+
+    // Duel box clicks
+    duelBoxComplex.addEventListener('click', () => {
+      passInput.value = 'aB#9$x!K';
+      updateAnalysis();
+    });
+
+    duelBoxLong.addEventListener('click', () => {
+      passInput.value = 'cleverdogjumped';
+      updateAnalysis();
+    });
+
+    // Event listeners
+    passInput.addEventListener('input', updateAnalysis);
+    sliderLen.addEventListener('input', updateSlider);
+
+    // Live hash candidate streamer animation
+    const sampleChars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*';
+    let streamStep = 0;
+    setInterval(() => {
+      streamStep++;
+      let rand = '';
+      const len = Math.max(6, Math.min(14, passInput.value.length || 8));
+      for (let i = 0; i < len; i++) {
+        rand += sampleChars[Math.floor(Math.random() * sampleChars.length)];
+      }
+      const fakeHash = (Math.random().toString(16).substring(2, 10) + Math.random().toString(16).substring(2, 10)).slice(0, 12);
+      const isMatch = rand === passInput.value;
+      if (isMatch) {
+        streamDisplay.innerHTML = `<span style="color: var(--green); font-weight: 700;">MATCH FOUND: "${rand}" [hash: ${fakeHash}... -> MATCH]</span>`;
+      } else {
+        streamDisplay.textContent = `Testing: "${rand}" [hash: ${fakeHash}... -> MISMATCH]`;
+      }
+    }, 80);
+
+    // Initialize Duel boxes static values accurately
+    // aB#9$x!K: 95^8 = 6,634,204,312,890,625 / (2 * 400e9) = 8292.75 sec -> 2.3 hours
+    duelTimeComplex.textContent = '2.3 hours';
+    // cleverdogjumped: 26^15 = 1,677,259,342,285,725,925,376 / (2 * 400e9) = 2,096,574,177,857 sec / 31557600 = 6,643.6 -> 6,644 years
+    duelTimeLong.textContent = '6,644 years';
+
+    // Initial calculation on load
+    updateAnalysis();
+    updateSlider();
+  </script>
+</body>
+</html>

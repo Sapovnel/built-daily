@@ -118,5 +118,15 @@
     "title": "Why 0.1 + 0.2 ≠ 0.3: IEEE 754 Bit Inspector",
     "tagline": "Bit-level IEEE 754 float inspector showing why binary arithmetic breaks on 0.1 + 0.2.",
     "idea": "Why 0.1 + 0.2 is not 0.3: IEEE 754 bit inspector\nInteractive lesson + tool (kind: learn), engineer level: why 0.1 + 0.2 ≠ 0.3 — a bit-level IEEE 754 float inspector.\n- Input any decimal number (default 0.1); show its 64-bit double as sign | 11 exponent bits | 52 mantissa bits (clickable bits that flip and update the value live), the exact decimal value actually stored (use BigInt arithmetic to print the full exact expansion, e.g. 0.1000000000000000055511151231257827021181583404541015625), the rounding error, and the neighbouring representable doubles (the gap = ULP).\n- Calculator row: a + b with both exact stored values shown, so 0.1 + 0.2 visibly yields 0.30000000000000004 and the user sees exactly where the error comes from. Toggle to 32-bit float to see the gap grow.\n- \"Why engineers care\" examples computed live: summing 0.1 ten times vs 1.0; the ULP at 1e15 (cents lost on big money); why 2^53 + 1 === 2^53 in JS; the comparison-with-epsilon fix (Number.EPSILON) demonstrated.\n- Plain-words explanation: binary can't represent 1/10 finitely for the same reason decimal can't represent 1/3.\nRead the source links: https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html (Goldberg 1991, \"What Every Computer Scientist Should Know About Floating-Point Arithmetic\"), https://0.30000000000000004.com/ (the same bug in 50+ languages) and https://en.wikipedia.org/wiki/IEEE_754 (the standard).\n\nRequired at the end of the page: a section titled \"Read the source\" with these exact links as normal <a href> tags (opening in a new tab) and one line each saying what the reader gets there. Links are allowed; fetching data is not.\nShow every assumption visibly. Numbers in the post must be exactly what the page shows with default settings.\nPost idea: lead with the exact stored value of 0.1 (shortened) and 0.1+0.2's result + question."
+  },
+  {
+    "day": 13,
+    "date": "2027-01-01",
+    "folder": "2027-01-01-how-passwords-get-cracked",
+    "kind": "learn",
+    "use": "Type any password to calculate its exact keyspace, entropy, and crack time across 4 real hardware attack scenarios, and compare why length beats symbols.",
+    "title": "How Fast Can a GPU Crack Your Password? Length vs Complexity Explained",
+    "tagline": "Interactive password entropy & GPU crack-time simulator showing why length beats symbols.",
+    "idea": null
   }
 ]
